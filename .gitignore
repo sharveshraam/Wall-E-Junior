@@ -28,6 +28,10 @@ AI_TRAINING/dataset/raw/**
 !AI_TRAINING/dataset/raw/**/
 !AI_TRAINING/dataset/raw/**/.gitkeep
 
+# Downloaded external dataset sources (large; do not commit)
+AI_TRAINING/dataset/realwaste_original/
+AI_TRAINING/dataset/realwaste_original.zip
+
 AI_TRAINING/dataset/processed/**
 !AI_TRAINING/dataset/processed/**/
 !AI_TRAINING/dataset/processed/**/.gitkeep
