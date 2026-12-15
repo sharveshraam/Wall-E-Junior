@@ -59,4 +59,49 @@
 #define WEJ_INDUCTIVE_SAMPLE_COUNT    5
 #define WEJ_INDUCTIVE_SAMPLE_MS       10
 
+// ---------------------------------------------------------------------------
+// ULTRASONIC SENSORS — HC-SR04 (3 units)
+// ---------------------------------------------------------------------------
+// Confirmed quantity: 3 × HC-SR04.
+// IMPORTANT:
+// - HC-SR04 VCC is typically 5V.
+// - ECHO output is typically 5V and MUST be level-shifted/divided to 3.3V
+//   before ESP32-S3 GPIO input. Do NOT connect ECHO directly.
+// - TRIG can be driven at 3.3V in many cases, but verify module tolerance.
+// Pin assignments pending. -1 = unconfigured.
+#define WEJ_ULTRASONIC_COUNT 3
+
+#define WEJ_ULTRASONIC_1_TRIG_PIN -1
+#define WEJ_ULTRASONIC_1_ECHO_PIN -1
+#define WEJ_ULTRASONIC_2_TRIG_PIN -1
+#define WEJ_ULTRASONIC_2_ECHO_PIN -1
+#define WEJ_ULTRASONIC_3_TRIG_PIN -1
+#define WEJ_ULTRASONIC_3_ECHO_PIN -1
+
+#define WEJ_ULTRASONIC_TIMEOUT_US 30000  // ~5m max range; tune as needed
+
+// ---------------------------------------------------------------------------
+// IR OBSTACLE SENSOR — Einstronic infrared obstacle sensor module (1 unit)
+// ---------------------------------------------------------------------------
+// Reference: https://einstronic.com/product/infrared-obstacle-sensor-module/
+// IMPORTANT:
+// - Verify module supply/output voltage before wiring to ESP32-S3.
+// - Many IR obstacle modules output digital signal; confirm 3.3V safety.
+// Pin assignment pending. -1 = unconfigured.
+#define WEJ_IR_OBSTACLE_PIN          -1
+#define WEJ_IR_OBSTACLE_ACTIVE_LOW   1   // confirm based on module behavior
+
+// ---------------------------------------------------------------------------
+// OLED DISPLAY — DST-013 (1 unit)
+// ---------------------------------------------------------------------------
+// Confirmed model name: DST-013 (1.3-inch OLED; exact interface variant pending).
+// IMPORTANT:
+// - Confirm interface (I2C/SPI) and supply voltage before wiring.
+// - Confirm 3.3V logic compatibility.
+// Pin assignments pending. -1 = unconfigured.
+#define WEJ_OLED_MODEL "DST-013"
+#define WEJ_OLED_I2C_SDA_PIN -1
+#define WEJ_OLED_I2C_SCL_PIN -1
+#define WEJ_OLED_I2C_ADDR    0x3C  // common default; verify
+
 #endif  // WALL_E_JUNIOR_SENSOR_CONFIG_H

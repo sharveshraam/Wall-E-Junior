@@ -36,8 +36,15 @@ No other class is in the project taxonomy.
 
 - ESP32-S3-N16R8 (16 MB flash, 8 MB PSRAM) — main AI controller
 - ESP32-CAM (separate MCU) + ESP32-CAM-MB adapter, camera marking RHYX M21-45 (sensor identity **not verified**)
-- Raindrop sensor, LJ12A3 NPN inductive proximity sensor, MG905 servos, L298N + BO motors, HC-SR04, IR, RCWL-0516, 1.3" OLED
-- Battery-powered (voltage unknown). **No pins/wiring finalized.**
+- 12V lithium-ion NMC battery (nominal 12V confirmed; 4–4.5A rating meaning **unverified**; cell config/capacity/BMS unknown)
+- 4 × MG90S micro servos, L298N + 4 × BO motors
+- 3 × HC-SR04 ultrasonic sensors
+- 1 × Einstronic IR obstacle sensor module
+- 1 × raindrop sensor module (separate detection plate)
+- 1 × LJ12A3 NPN inductive proximity sensor
+- 1 × DST-013 OLED display
+- RCWL-0516 (previously documented; verify if in final build)
+- **No pins/wiring finalized.**
 
 ## Quick start (Windows 11)
 
@@ -81,4 +88,7 @@ DOCUMENTATION/      # architecture and reference docs
 - Do not claim real-world accuracy from synthetic smoke tests.
 - Do not claim ESP32 on-device performance until measured on real board.
 - Do not connect NPN inductive sensor / raindrop AO to 3.3V GPIO without level/voltage verification.
+- HC-SR04 ECHO is typically 5V — level-shift/divide before ESP32-S3 GPIO. Verify Einstronic IR output voltage before GPIO.
+- 12V NMC battery is confirmed, but 4–4.5A rating meaning/capacity/BMS are unknown — do not assume safe continuous/peak current.
+- Never power servos/DC motors from ESP32 GPIO. Use separate regulated servo rail + common ground.
 - Keep `WEJ_DEBUG_NO_ACTUATION=1` and `WEJ_ENABLE_ACTUATION=0` until hardware is verified.

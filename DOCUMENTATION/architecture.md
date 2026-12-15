@@ -107,18 +107,29 @@ Inductive sensor -> state (NO_METAL/METAL_DETECTED/UNKNOWN/FAULT) + reliability
 ## 7. Confirmed hardware / still pending
 
 Confirmed:
-- ESP32-S3-N16R8 (16MB flash, 8MB PSRAM)
-- ESP32-CAM + ESP32-CAM-MB
-- camera marking RHYX M21-45 (sensor identity not verified)
-- raindrop sensor present
-- inductive proximity sensor LJ12A3 NPN present
+- ESP32-S3-N16R8 (16MB flash, 8MB PSRAM) — main AI controller
+- ESP32-CAM + ESP32-CAM-MB — separate camera MCU
+- Camera marking RHYX M21-45 (sensor identity not verified)
+- 12V lithium-ion NMC battery (nominal 12V confirmed; 4–4.5A rating meaning unverified; cell config/capacity/BMS unknown)
+- 4 × MG90S micro servos
+- L298N motor driver + 4 × BO motors
+- 3 × HC-SR04 ultrasonic sensors
+- 1 × Einstronic IR obstacle sensor module
+- 1 × raindrop sensor module (separate detection plate)
+- 1 × LJ12A3 NPN inductive proximity sensor
+- 1 × DST-013 OLED display
+- RCWL-0516 (previously documented; verify if in final build)
 
 Pending:
 - exact camera sensor/driver and pin mapping
 - ESP32-S3 GPIO pinout selection
+- battery cell config/capacity/BMS and true current capability
+- 12V->5V/6V regulator selection and power distribution validation
+- HC-SR04 echo level-shifter design (5V -> 3.3V)
+- Einstronic IR output voltage verification
 - raindrop calibration values and mounting
-- inductive sensor safe GPIO interface (NPN level concern)
-- servo model/power/angles/mechanism
-- motor driver wiring
-- battery voltage / power regulation
+- LJ12A3 safe GPIO interface (NPN level concern)
+- MG90S mechanical assignment/angles/power rail validation
+- DST-013 interface/voltage confirmation
+- motor driver wiring and motor voltage confirmation
 - final disagreement policy for ambiguous real-world cases

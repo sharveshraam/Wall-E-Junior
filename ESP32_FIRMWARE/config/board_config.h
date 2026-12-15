@@ -2,16 +2,18 @@
 #define WALL_E_JUNIOR_BOARD_CONFIG_H
 
 // ---------------------------------------------------------------------------
-// BOARD CONFIGURATION — MUST BE CONFIRMED BEFORE FLASHING
+// BOARD CONFIGURATION — PARTIALLY CONFIRMED
 // ---------------------------------------------------------------------------
-// The exact ESP32-S3 board model, flash size, PSRAM, and pinout are UNKNOWN.
-// Do NOT flash this firmware until the values below are verified for your board.
+// Confirmed:
+// - MCU: ESP32-S3-N16R8 (16 MB flash, 8 MB PSRAM)
+// - Arduino IDE installed on dev PC; ESP32 Arduino board package NOT installed yet
+// - Separate ESP32-CAM board for camera (not the same MCU)
 //
-// Confirm and set:
-// - Board model (e.g. ESP32-S3-DevKitC-1 N8R2, Freenove ESP32-S3, XIAO ESP32S3 Sense)
-// - Flash size
-// - PSRAM: present? size? mode (QSPI/OPI)?
-// - Serial baud rate
+// Still UNKNOWN / must confirm before flashing:
+// - Exact ESP32-S3-N16R8 board breakout variant and pinout
+// - GPIO assignments (all pins)
+// - Serial/UART wiring to ESP32-CAM
+// - Power rail wiring (12V NMC battery, regulators, grounds)
 // - LED/status pin (optional)
 // ---------------------------------------------------------------------------
 
