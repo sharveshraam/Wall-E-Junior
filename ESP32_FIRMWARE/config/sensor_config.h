@@ -44,4 +44,19 @@
 //   DRY, WET, UNKNOWN, SENSOR_FAULT
 // UNKNOWN means reading is ambiguous or unavailable.
 
+// ---------------------------------------------------------------------------
+// INDUCTIVE PROXIMITY SENSOR (SUPPLEMENTARY METAL EVIDENCE)
+// ---------------------------------------------------------------------------
+// Example family: LJ12A3-4-Z/BX (NPN). Exact variant MUST be confirmed.
+// IMPORTANT:
+// - NPN open-collector output is NOT automatically 3.3V GPIO-safe.
+// - Confirm supply voltage and output behavior from datasheet before wiring.
+// - Use level shifting / isolation as required.
+// - This sensor is SUPPLEMENTARY evidence only; camera is primary metal classifier.
+// Pin assignment: set after confirmation. -1 = unconfigured.
+#define WEJ_INDUCTIVE_PIN             -1
+#define WEJ_INDUCTIVE_ACTIVE_LOW      1   // typical NPN open-collector with pull-up; confirm
+#define WEJ_INDUCTIVE_SAMPLE_COUNT    5
+#define WEJ_INDUCTIVE_SAMPLE_MS       10
+
 #endif  // WALL_E_JUNIOR_SENSOR_CONFIG_H

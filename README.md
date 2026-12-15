@@ -1,10 +1,19 @@
-# Wall-E Junior — Edge AI Waste Classification (WIP)
+# Wall-E Junior — Edge AI Waste Classification
 
-Wall-E Junior is an autonomous waste-sorting robot project. This repository contains the **AI waste-classification subsystem** (laptop training pipeline + ESP32-S3 firmware architecture) being built incrementally.
+Wall-E Junior is an autonomous waste-sorting robot project. This repository contains the **AI waste-classification subsystem** (laptop training pipeline + ESP32-S3 firmware architecture) built incrementally.
 
-> **Status:** laptop-side training pipeline implemented and smoke-tested (non-TF parts in this sandbox). ESP32-S3 firmware is an architecture skeleton with decision logic tested on host; hardware integration is pending board/camera/sensor confirmation.
+## Status (software foundation)
 
-## 1) Canonical waste classes (exactly 4)
+- ✅ 4-class laptop AI pipeline implemented (dataset, preprocess, train, eval, predict, export)
+- ✅ End-to-end smoke test executed in sandbox on **synthetic data** (train → eval → predict → float TFLite → INT8 TFLite → C array). *Synthetic results are not real accuracy.*
+- ✅ INT8 TFLite export verified (int8 in/out, quantized model inspected)
+- ✅ ESP32 firmware decision logic implemented + host-tested (18 cases, incl. camera/sensor disagreement)
+- ✅ Camera transfer protocol implemented + host-tested (CRC16 framing/ACK-chunk parser)
+- ✅ RGB565→RGB888→int8 preprocessing implemented + host-tested
+- ✅ Real TFLite Micro inference code written for ESP-IDF (`ai_inference.cpp`, compiles with esp-tflite-micro; host fallback for tests)
+- ⚠️ Not yet validated on physical ESP32-S3 / real camera / real sensors (hardware-dependent)
+
+## Waste classes (exactly 4)
 
 The camera + AI model must visually classify **all four**:
 
@@ -13,75 +22,63 @@ The camera + AI model must visually classify **all four**:
 3. `metal`
 4. `plastic`
 
-No other class is part of the project taxonomy.
+No other class is in the project taxonomy.
 
-## 2) Camera vs raindrop sensor (important)
+## Sensor roles
 
-- **Camera + AI model** = primary visual classifier for all 4 classes (including wet vs dry).
-- **Raindrop sensor** = supporting wetness evidence only.
-  - detects water on the exposed plate (not whole-item moisture content)
-  - must **not** replace camera wet/dry classification
-  - must **not** be the sole wet/dry decider
-- **Decision layer** combines (configurable rules):
-  - AI predicted category
-  - AI confidence
-  - raindrop sensor state
-  - sensor reliability
+- **Camera + AI model (primary):** visually classifies all 4 classes (including wet vs dry).
+- **Raindrop sensor (supporting evidence only):** plate-wetness signal; does **not** replace camera wet/dry classification.
+- **Inductive proximity sensor (supporting evidence only):** metal-detection signal; does **not** replace camera metal classification.
+- **Decision layer (configurable):** combines AI prediction + confidence + raindrop state/reliability + inductive state/reliability.
+  - Default on disagreement: **`UNKNOWN`** (no actuation). Example: camera=`dry`, sensor=`wet` => `UNKNOWN`.
 
-On camera/sensor disagreement (example: camera says `dry`, sensor says `wet`), the default policy returns **`UNKNOWN`** (no actuation) instead of silently choosing.
+## Confirmed hardware
 
-## 3) Repository layout
+- ESP32-S3-N16R8 (16 MB flash, 8 MB PSRAM) — main AI controller
+- ESP32-CAM (separate MCU) + ESP32-CAM-MB adapter, camera marking RHYX M21-45 (sensor identity **not verified**)
+- Raindrop sensor, LJ12A3 NPN inductive proximity sensor, MG905 servos, L298N + BO motors, HC-SR04, IR, RCWL-0516, 1.3" OLED
+- Battery-powered (voltage unknown). **No pins/wiring finalized.**
 
-```text
-AI_TRAINING/        # System A: dataset/preprocess/train/evaluate/predict/export
-ESP32_FIRMWARE/     # System B: ESP32-S3 firmware skeleton (modular, no pin assumptions)
-DEPLOYMENT/         # exported model artifacts + deployment notes
-DOCUMENTATION/      # architecture, training guide, dataset guide, troubleshooting
-```
+## Quick start (Windows 11)
 
-## 4) Quick start (Windows 11 laptop)
-
-See **[DOCUMENTATION/training_guide.md](DOCUMENTATION/training_guide.md)** for the full step-by-step commands.
-
-Smoke-test (synthetic data, verifies pipeline only):
+See [`AI_TRAINING/training_guide.md`](AI_TRAINING/training_guide.md) for full steps.
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r AI_TRAINING/requirements.txt
 
+# Smoke test (synthetic only)
 python AI_TRAINING/tools/make_sample_dataset.py --per-class 24
 python AI_TRAINING/dataset_loader.py --prepare
 python AI_TRAINING/train.py --model tiny_cnn --epochs 3 --fine-tune-epochs 0 --batch-size 8
 python AI_TRAINING/evaluate.py --model AI_TRAINING/models/best_model.keras
-python AI_TRAINING/predict.py --model AI_TRAINING/models/best_model.keras --image AI_TRAINING/dataset/processed/test/wet/<one-image>.jpg
 python AI_TRAINING/export_model.py --model AI_TRAINING/models/best_model.keras
 ```
 
-## 5) What is implemented now
+## Real training (when you have real photos)
 
-- Configurable 4-class label system (`wet,dry,metal,plastic`)
-- Dataset validation + reproducible stratified split + manifest
-- Preprocessing module with shared contract (ESP32 must match)
-- Model factory: MobileNetV1-0.25-96 (recommended) + tiny CNN fallback
-- Training script (augmentation, class weights, checkpoints, history plots)
-- Evaluation script (accuracy, precision/recall/F1, confusion matrix)
-- Single-image prediction script (UNKNOWN threshold)
-- Export script (float TFLite, INT8 TFLite, C array, metadata, report)
-- Firmware decision logic (configurable, safe defaults, host-tested)
-- Firmware stubs for camera/AI/sensor/servo/main (no hardware assumptions)
+```powershell
+# put images in AI_TRAINING/dataset/raw/{wet,dry,metal,plastic}/
+python AI_TRAINING/dataset_loader.py --report-only
+python AI_TRAINING/dataset_loader.py --prepare
+python AI_TRAINING/train.py --model mobilenet_v1_0_25_96 --epochs 5 --fine-tune-epochs 10 --batch-size 16
+python AI_TRAINING/evaluate.py --model AI_TRAINING/models/best_model.keras
+python AI_TRAINING/export_model.py --model AI_TRAINING/models/best_model.keras
+```
 
-## 6) What is NOT claimed yet
+## Repo layout
 
-- No real-world accuracy claim (especially not from synthetic smoke data)
-- No ESP32-S3 on-device inference claim until built/flashed/measured on the real board
-- No raindrop-sensor moisture accuracy claim until calibrated on real hardware
-- No camera wiring/compatibility claim until the exact module is confirmed
+```text
+AI_TRAINING/        # training pipeline + guides
+ESP32_FIRMWARE/     # ESP32-S3 firmware (real inference + protocol + decision logic)
+DEPLOYMENT/         # exported model artifacts / notes
+DOCUMENTATION/      # architecture and reference docs
+```
 
-## 7) Next hardware confirmations needed
+## Safety / honesty notes
 
-1. Exact ESP32-S3 board model + flash/PSRAM
-2. Exact camera module type (AI-Thinker ESP32-CAM board vs bare OV2640 module)
-3. Raindrop sensor calibration plan/placement
-4. Servo model/power/angle/mechanical details
-5. Final disagreement policy for ambiguous real cases (configurable in firmware)
+- Do not claim real-world accuracy from synthetic smoke tests.
+- Do not claim ESP32 on-device performance until measured on real board.
+- Do not connect NPN inductive sensor / raindrop AO to 3.3V GPIO without level/voltage verification.
+- Keep `WEJ_DEBUG_NO_ACTUATION=1` and `WEJ_ENABLE_ACTUATION=0` until hardware is verified.

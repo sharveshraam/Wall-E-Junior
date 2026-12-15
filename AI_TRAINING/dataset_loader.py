@@ -524,7 +524,27 @@ def prepare_dataset(
     out = materialize_split(splits, output_dir=output_dir, clean=clean)
     summary = summarize_split(splits, class_names)
 
+    # Save a machine-readable dataset report for traceability.
+    report = {
+        "raw_dir": str(raw_dir),
+        "output_dir": str(out),
+        "class_names": class_names,
+        "total_scanned": len(records),
+        "total_valid": len(ok_records),
+        "total_invalid": len([r for r in records if r.status != "ok"]),
+        "class_distribution": dist,
+        "exact_duplicate_groups": len(exact_dups),
+        "cross_class_duplicate_groups": len(cross_class_dups),
+        "near_duplicate_pairs": len(near_dups),
+        "split_summary": summary,
+        "seed": seed,
+        "ratios": {"train": config.TRAIN_RATIO, "val": config.VAL_RATIO, "test": config.TEST_RATIO},
+    }
+    report_path = Path(out) / "dataset_report.json"
+    report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
+
     print("Split written to:", out)
+    print("Report:   ", report_path)
     print("Split summary:")
     for split_name in ("train", "val", "test"):
         s = summary["by_split"][split_name]

@@ -10,6 +10,7 @@
 #include "ai_inference.h"
 #include "prediction_handler.h"
 #include "raindrop_sensor.h"
+#include "inductive_sensor.h"
 #include "classification_logic.h"
 #include "servo_controller.h"
 
@@ -77,8 +78,14 @@ static void run_one_cycle_demo() {
   sr.samples = 16;
   sr.note = "simulated";
 
-  std::printf("[sensor] state=%s reliable=%d raw=%d note=%s\n",
+  std::printf("[sensor/raindrop] state=%s reliable=%d raw=%d note=%s\n",
               wej_sensor_state_name(sr.state), (int)sr.reliable, sr.raw_adc, sr.note);
+
+  // Inductive sensor (supplementary metal evidence) - not installed in this demo.
+  WejInductiveState ind_state = WEJ_INDUCTIVE_UNKNOWN;
+  bool ind_reliable = false;
+  std::printf("[sensor/inductive] state=%s reliable=%d (disabled in default policy)\n",
+              wej_inductive_state_name(ind_state), (int)ind_reliable);
 
   WejInputs in;
   in.predicted_class = vp.top_class;
@@ -88,12 +95,15 @@ static void run_one_cycle_demo() {
   in.sensor_reliable = sr.reliable;
   in.sensor_raw = sr.raw_adc;
   in.sensor_value_norm = 0.0f;
+  in.inductive_state = ind_state;
+  in.inductive_reliable = ind_reliable;
+  in.inductive_raw = 0;
 
   WejDecisionPolicy policy = wej_default_decision_policy();
   WejDecision d = wej_decide(&in, &policy);
 
-  std::printf("[decision] route=%s status=%s safe_to_actuate=%d\n",
-              wej_class_name(d.route_class), wej_decision_status_name(d.status), (int)d.safe_to_actuate);
+  std::printf("[decision] route=%s status=%s safe_to_actuate=%d sensor_fault=%d\n",
+              wej_class_name(d.route_class), wej_decision_status_name(d.status), (int)d.safe_to_actuate, (int)d.sensor_fault);
   std::printf("[decision] reason: %s\n", d.reason);
 
   // Safety gate: never actuate on UNKNOWN/unsafe.
@@ -109,6 +119,7 @@ extern "C" void app_main(void) {
   wej_camera_init();
   wej_ai_init();
   wej_raindrop_init();
+  wej_inductive_init();
   wej_servo_init();
 
   // Demo cycle only. Real firmware should loop on camera trigger/capture.

@@ -203,6 +203,47 @@ def save_misclassified(
     return wrong
 
 
+def compute_unknown_analysis(probs: np.ndarray, y_true: list[int], class_names: list[str], threshold: float) -> dict:
+    """Report how confidence thresholding affects predictions.
+
+    UNKNOWN means top confidence < threshold: the system should NOT force a class.
+    This is critical for safe robot actuation.
+    """
+    total = len(y_true)
+    unknown = 0
+    confident_correct = 0
+    confident_wrong = 0
+    per_class = {name: {"total": 0, "unknown": 0, "confident_correct": 0, "confident_wrong": 0} for name in class_names}
+    for i, true_idx in enumerate(y_true):
+        name = class_names[true_idx]
+        per_class[name]["total"] += 1
+        top_idx = int(np.argmax(probs[i]))
+        top_conf = float(np.max(probs[i]))
+        if top_conf < threshold:
+            unknown += 1
+            per_class[name]["unknown"] += 1
+        elif top_idx == true_idx:
+            confident_correct += 1
+            per_class[name]["confident_correct"] += 1
+        else:
+            confident_wrong += 1
+            per_class[name]["confident_wrong"] += 1
+
+    confident_total = confident_correct + confident_wrong
+    return {
+        "threshold": float(threshold),
+        "total": total,
+        "unknown_count": unknown,
+        "unknown_rate": float(unknown / total) if total else 0.0,
+        "confident_count": confident_total,
+        "confident_correct": confident_correct,
+        "confident_wrong": confident_wrong,
+        "confident_accuracy": float(confident_correct / confident_total) if confident_total else None,
+        "coverage": float(confident_total / total) if total else 0.0,
+        "per_class": per_class,
+    }
+
+
 def evaluate(args: argparse.Namespace) -> dict:
     tf = _require_tensorflow()
 
@@ -242,6 +283,7 @@ def evaluate(args: argparse.Namespace) -> dict:
     y_pred = [int(np.argmax(p)) for p in probs]
 
     metrics = compute_metrics(y_true, y_pred, config.CLASS_NAMES)
+    unknown_analysis = compute_unknown_analysis(probs, y_true, config.CLASS_NAMES, args.threshold)
 
     print("RESULTS")
     print("-" * 70)
@@ -262,6 +304,17 @@ def evaluate(args: argparse.Namespace) -> dict:
     for i, row in enumerate(metrics["confusion_matrix"]):
         print(config.CLASS_NAMES[i].ljust(12) + "".join(str(v).rjust(9) for v in row))
     print()
+    print(f"UNKNOWN / confidence-threshold analysis (threshold={args.threshold:.2f}):")
+    print(f"  unknown_count    : {unknown_analysis['unknown_count']} / {unknown_analysis['total']} ({unknown_analysis['unknown_rate']*100:.1f}%)")
+    print(f"  confident_count  : {unknown_analysis['confident_count']}")
+    print(f"  confident_correct: {unknown_analysis['confident_correct']}")
+    print(f"  confident_wrong  : {unknown_analysis['confident_wrong']}")
+    if unknown_analysis['confident_accuracy'] is not None:
+        print(f"  confident_accuracy: {unknown_analysis['confident_accuracy']:.4f} (accuracy on non-UNKNOWN predictions only)")
+    else:
+        print("  confident_accuracy: n/a (no confident predictions)")
+    print("  NOTE: UNKNOWN predictions should NOT actuate the robot.")
+    print()
 
     # Save outputs
     out_dir = Path(args.output_dir)
@@ -274,10 +327,12 @@ def evaluate(args: argparse.Namespace) -> dict:
         "num_images": len(image_paths),
         "class_names": list(config.CLASS_NAMES),
         "metrics": metrics,
+        "unknown_analysis": unknown_analysis,
         "notes": [
             "Metrics are on the processed test split only.",
             "Real-world accuracy depends on dataset size, diversity, lighting, camera angle, and class balance.",
             "Do not treat this as proof of field performance without hardware-side validation.",
+            "UNKNOWN predictions (below confidence threshold) must not actuate sorting hardware.",
         ],
     }
     report_path = out_dir / "evaluation_report.json"
@@ -310,6 +365,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--batch-size", type=int, default=32)
     p.add_argument("--output-dir", type=Path, default=config.OUTPUTS_DIR)
     p.add_argument("--max-misclassified", type=int, default=16)
+    p.add_argument("--threshold", type=float, default=config.CONFIDENCE_THRESHOLD,
+                   help="Confidence threshold for UNKNOWN analysis (default: config.CONFIDENCE_THRESHOLD).")
     return p
 
 

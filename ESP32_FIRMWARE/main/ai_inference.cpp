@@ -1,24 +1,239 @@
 #include "ai_inference.h"
 
 #include <cstdio>
-#include "../config/model_config.h"
+#include <cstring>
+#include <cmath>
 
-// STUB: integrate with esp-tflite-micro after model export and board confirmation.
+#include "../config/model_config.h"
+#include "../config/board_config.h"
+
+// ---------------------------------------------------------------------------
+// Wall-E Junior AI inference
+// ---------------------------------------------------------------------------
+// Real TFLite Micro integration is compiled when ESP-IDF + esp-tflite-micro
+// headers are available. On host (no TFLM), a clearly-marked stub is compiled
+// so the decision-logic/firmware skeleton remains host-testable.
 //
-// Implementation checklist (ESP-IDF + esp-tflite-micro):
-// - include model_data.h
-// - create static tensor arena (size from board memory budget; place in PSRAM if available)
-// - tflite::GetModel(g_wall_e_junior_model)
-// - MicroMutableOpResolver with required ops (Conv2D, DepthwiseConv2D, AvgPool2D,
-//   Softmax, Reshape, FullyConnected, Quantize/Dequantize as needed)
-// - MicroInterpreter
-// - AllocateTensors()
-// - copy/point input, invoke, read output, dequantize int8 -> float probs
-// - report arena_used_bytes()
+// Model: INT8 fully-quantized TFLite, input [1,96,96,3] int8, output [1,4] int8.
+// Preprocessing contract must match AI_TRAINING/preprocessing.py.
+// ---------------------------------------------------------------------------
+
+#if __has_include("tensorflow/lite/micro/micro_interpreter.h") && __has_include("model_data.h")
+
+#include "model_data.h"
+#include "tensorflow/lite/micro/micro_interpreter.h"
+#include "tensorflow/lite/micro/micro_mutable_op_resolver.h"
+#include "tensorflow/lite/micro/system_setup.h"
+#include "tensorflow/lite/schema/schema_generated.h"
+
+#if defined(ESP_PLATFORM)
+#include "esp_timer.h"
+#include "esp_heap_caps.h"
+#endif
+
+namespace {
+// Tensor arena size: MUST be tuned on real hardware.
+// - Run inference once and print wej_ai_arena_used_bytes().
+// - Tiny CNN INT8 observed ~small; MobileNetV1 0.25 96 INT8 may need more.
+// - ESP32-S3 N16R8 has 8MB PSRAM; placing arena in PSRAM is recommended.
+#ifndef WEJ_TFLM_ARENA_SIZE_BYTES
+#define WEJ_TFLM_ARENA_SIZE_BYTES (256 * 1024)
+#endif
+constexpr int kTensorArenaSize = WEJ_TFLM_ARENA_SIZE_BYTES;
+alignas(16) static uint8_t kTensorArena[kTensorArenaSize];
+
+const tflite::Model* g_model = nullptr;
+tflite::MicroInterpreter* g_interpreter = nullptr;
+TfLiteTensor* g_input = nullptr;
+TfLiteTensor* g_output = nullptr;
+bool g_initialized = false;
+size_t g_arena_used = 0;
+
+static float dequantize_int8(int8_t v, float scale, int zero_point) {
+  return (static_cast<float>(v) - static_cast<float>(zero_point)) * scale;
+}
+
+static void softmax_inplace(float* values, int n) {
+  if (n <= 0) return;
+  float maxv = values[0];
+  for (int i = 1; i < n; ++i) if (values[i] > maxv) maxv = values[i];
+  float sum = 0.0f;
+  for (int i = 0; i < n; ++i) { values[i] = std::exp(values[i] - maxv); sum += values[i]; }
+  if (sum <= 0.0f) return;
+  for (int i = 0; i < n; ++i) values[i] /= sum;
+}
+} // namespace
 
 bool wej_ai_init(void) {
-  std::printf("[ai] init: NOT IMPLEMENTED (TFLite Micro integration pending)\n");
-  std::printf("[ai] expected classes: %d\n", WEJ_MODEL_NUM_CLASSES);
+  g_initialized = false;
+  g_interpreter = nullptr;
+  g_input = nullptr;
+  g_output = nullptr;
+  g_arena_used = 0;
+
+  std::printf("[ai] init: loading embedded TFLite model\n");
+  std::printf("[ai] model bytes: %u\n", (unsigned)g_wall_e_junior_model_len);
+
+  tflite::InitializeTarget();
+  g_model = tflite::GetModel(g_wall_e_junior_model);
+  if (g_model == nullptr) {
+    std::printf("[ai] ERROR: GetModel returned null\n");
+    return false;
+  }
+  if (g_model->version() != TFLITE_SCHEMA_VERSION) {
+    std::printf("[ai] ERROR: schema version mismatch: model=%d runtime=%d\n",
+                (int)g_model->version(), (int)TFLITE_SCHEMA_VERSION);
+    return false;
+  }
+
+  // Op resolver: register ops needed by tiny_cnn and MobileNetV1 INT8 models.
+  static tflite::MicroMutableOpResolver<16> resolver;
+  resolver.AddConv2D();
+  resolver.AddDepthwiseConv2D();
+  resolver.AddFullyConnected();
+  resolver.AddSoftmax();
+  resolver.AddReshape();
+  resolver.AddAveragePool2D();
+  resolver.AddMaxPool2D();
+  resolver.AddMean();
+  resolver.AddQuantize();
+  resolver.AddDequantize();
+  resolver.AddPad();
+  resolver.AddAdd();
+
+  static tflite::MicroInterpreter static_interpreter(
+      g_model, resolver, kTensorArena, kTensorArenaSize);
+  g_interpreter = &static_interpreter;
+
+  TfLiteStatus alloc_status = g_interpreter->AllocateTensors();
+  if (alloc_status != kTfLiteOk) {
+    std::printf("[ai] ERROR: AllocateTensors failed (arena too small?)\n");
+    return false;
+  }
+
+  g_input = g_interpreter->input(0);
+  g_output = g_interpreter->output(0);
+  if (g_input == nullptr || g_output == nullptr) {
+    std::printf("[ai] ERROR: null input/output tensor\n");
+    return false;
+  }
+
+  // Validate input shape [1, H, W, C]
+  std::printf("[ai] input: type=%d dims=%d\n", (int)g_input->type, (int)g_input->dims->size);
+  if (g_input->dims->size != 4 ||
+      g_input->dims->data[1] != WEJ_MODEL_INPUT_HEIGHT ||
+      g_input->dims->data[2] != WEJ_MODEL_INPUT_WIDTH ||
+      g_input->dims->data[3] != WEJ_MODEL_INPUT_CHANNELS) {
+    std::printf("[ai] ERROR: unexpected input shape [%d,%d,%d,%d] expected [1,%d,%d,%d]\n",
+                g_input->dims->data[0], g_input->dims->data[1], g_input->dims->data[2], g_input->dims->data[3],
+                WEJ_MODEL_INPUT_HEIGHT, WEJ_MODEL_INPUT_WIDTH, WEJ_MODEL_INPUT_CHANNELS);
+    return false;
+  }
+  if (g_input->type != kTfLiteInt8) {
+    std::printf("[ai] ERROR: expected int8 input, got type %d\n", (int)g_input->type);
+    return false;
+  }
+
+  // Validate output shape [1, NUM_CLASSES]
+  std::printf("[ai] output: type=%d dims=%d classes=%d\n", (int)g_output->type, (int)g_output->dims->size,
+              g_output->dims->data[g_output->dims->size - 1]);
+  int out_classes = g_output->dims->data[g_output->dims->size - 1];
+  if (out_classes != WEJ_MODEL_NUM_CLASSES) {
+    std::printf("[ai] ERROR: output classes %d != expected %d\n", out_classes, WEJ_MODEL_NUM_CLASSES);
+    return false;
+  }
+
+  g_arena_used = g_interpreter->arena_used_bytes();
+  std::printf("[ai] arena used: %u / %u bytes\n", (unsigned)g_arena_used, (unsigned)kTensorArenaSize);
+  std::printf("[ai] input quant: scale=%f zp=%d\n", (double)g_input->params.scale, (int)g_input->params.zero_point);
+  std::printf("[ai] output quant: scale=%f zp=%d\n", (double)g_output->params.scale, (int)g_output->params.zero_point);
+  std::printf("[ai] init OK\n");
+  g_initialized = true;
+  return true;
+}
+
+WejInferenceResult wej_ai_run(const int8_t* input_data, size_t input_len) {
+  WejInferenceResult r;
+  std::memset(&r, 0, sizeof(r));
+  r.num_classes = WEJ_MODEL_NUM_CLASSES;
+  r.error = nullptr;
+  r.ok = false;
+
+  if (!g_initialized || g_interpreter == nullptr || g_input == nullptr || g_output == nullptr) {
+    r.error = "AI not initialized";
+    return r;
+  }
+
+  const size_t expected = (size_t)WEJ_MODEL_INPUT_WIDTH * WEJ_MODEL_INPUT_HEIGHT * WEJ_MODEL_INPUT_CHANNELS;
+  if (input_len != expected) {
+    std::printf("[ai] ERROR: input_len %u != expected %u\n", (unsigned)input_len, (unsigned)expected);
+    r.error = "Input size mismatch";
+    return r;
+  }
+
+  // Copy input
+  std::memcpy(g_input->data.int8, input_data, expected);
+
+  // Invoke
+#if defined(ESP_PLATFORM)
+  const unsigned long t0_ms = (unsigned long)(esp_timer_get_time() / 1000ULL);
+#else
+  const unsigned long t0_ms = 0;
+#endif
+  TfLiteStatus status = g_interpreter->Invoke();
+#if defined(ESP_PLATFORM)
+  const unsigned long t1_ms = (unsigned long)(esp_timer_get_time() / 1000ULL);
+#else
+  const unsigned long t1_ms = 0;
+#endif
+  r.inference_ms = (t1_ms >= t0_ms) ? (t1_ms - t0_ms) : 0;
+
+  if (status != kTfLiteOk) {
+    r.error = "Invoke failed";
+    std::printf("[ai] ERROR: Invoke failed\n");
+    return r;
+  }
+
+  // Dequantize output
+  const float out_scale = g_output->params.scale;
+  const int out_zp = g_output->params.zero_point;
+  for (int i = 0; i < WEJ_MODEL_NUM_CLASSES; ++i) {
+    r.probs[i] = dequantize_int8(g_output->data.int8[i], out_scale, out_zp);
+  }
+
+  // Some INT8 models output quantized softmax already summing ~1.0; if not, normalize.
+  float sum = 0.0f;
+  for (int i = 0; i < WEJ_MODEL_NUM_CLASSES; ++i) sum += r.probs[i];
+  if (sum < 0.90f || sum > 1.10f) {
+    // Attempt softmax normalization as a safety net
+    softmax_inplace(r.probs, WEJ_MODEL_NUM_CLASSES);
+  }
+
+  r.ok = true;
+  return r;
+}
+
+void wej_ai_deinit(void) {
+  g_initialized = false;
+  g_interpreter = nullptr;
+  g_input = nullptr;
+  g_output = nullptr;
+  std::printf("[ai] deinit\n");
+}
+
+size_t wej_ai_arena_used_bytes(void) { return g_arena_used; }
+size_t wej_ai_arena_size_bytes(void) { return kTensorArenaSize; }
+
+#else
+
+// Host / no-TFLM build: real implementation is above (compiled when TFLM headers
+// and model_data.h are available). This fallback keeps host tests/builds working.
+
+bool wej_ai_init(void) {
+  std::printf("[ai] init: TFLite Micro headers/model_data.h not available in this build\n");
+  std::printf("[ai] Real inference is implemented in ai_inference.cpp for ESP-IDF + esp-tflite-micro builds.\n");
+  std::printf("[ai] Expected model: INT8 TFLite, input [1,%d,%d,%d], output [1,%d]\n",
+              WEJ_MODEL_INPUT_HEIGHT, WEJ_MODEL_INPUT_WIDTH, WEJ_MODEL_INPUT_CHANNELS, WEJ_MODEL_NUM_CLASSES);
   return false;
 }
 
@@ -26,17 +241,19 @@ WejInferenceResult wej_ai_run(const int8_t* input_data, size_t input_len) {
   (void)input_data;
   (void)input_len;
   WejInferenceResult r;
+  std::memset(&r, 0, sizeof(r));
   r.ok = false;
   r.num_classes = WEJ_MODEL_NUM_CLASSES;
   r.inference_ms = 0;
-  r.error = "AI inference not implemented (model/runtime not integrated)";
-  for (int i = 0; i < 4; ++i) r.probs[i] = 0.0f;
+  r.error = "TFLite Micro not available in this build";
   return r;
 }
 
 void wej_ai_deinit(void) {
-  std::printf("[ai] deinit\n");
+  std::printf("[ai] deinit (host stub)\n");
 }
 
 size_t wej_ai_arena_used_bytes(void) { return 0; }
 size_t wej_ai_arena_size_bytes(void) { return 0; }
+
+#endif

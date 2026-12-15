@@ -3,10 +3,10 @@
 ## 1. System goal
 
 Build a local AI waste-classification system for Wall-E Junior that:
-- runs visual waste classification on a laptop for training/evaluation/export
-- runs local inference on ESP32-S3 (target) without internet
+- trains/evaluates/exports a 4-class visual classifier on a laptop
+- runs local INT8 inference on ESP32-S3 (ESP32-S3-N16R8, 16MB flash, 8MB PSRAM)
 - uses a camera as the primary classifier input
-- uses a raindrop sensor as **supporting wetness evidence**
+- uses raindrop + inductive sensors as **supporting evidence** (not sole deciders)
 - keeps final sorting decisions configurable and safe
 
 ## 2. Canonical classes (exactly 4)
@@ -18,62 +18,75 @@ Build a local AI waste-classification system for Wall-E Junior that:
 
 No other class is part of the project taxonomy.
 
-## 3. Camera + sensor roles (critical)
+## 3. Sensor roles (critical)
 
 ### Camera + AI model (primary visual classifier)
 - The AI model must visually classify **all 4** categories.
 - Wet vs Dry is learned from images (visual cues), not delegated to the sensor.
 
-### Raindrop sensor (supporting evidence only)
+### Raindrop sensor (supporting wetness evidence only)
 - Provides extra wetness evidence to support/validate camera prediction.
 - Must NOT replace camera wet/dry classification.
 - Must NOT be the sole wet/dry decider.
 - Detects water on the exposed plate, not whole-item moisture content.
-- Can be `DRY`, `WET`, `UNKNOWN`, or `SENSOR_FAULT`.
+- States: `DRY`, `WET`, `UNKNOWN`, `SENSOR_FAULT`.
+
+### Inductive proximity sensor (supporting metal evidence only)
+- LJ12A3-style NPN sensor (exact variant/datasheet must be confirmed).
+- Provides supplementary metal-detection evidence.
+- Must NOT replace camera metal classification.
+- Must NOT be assumed GPIO-safe without level verification.
+- States: `NO_METAL`, `METAL_DETECTED`, `UNKNOWN`, `FAULT`.
 
 ### Decision layer (configurable)
 Combines independent inputs:
-- AI predicted category
-- AI confidence
-- raindrop sensor state
-- sensor reliability
+- AI predicted category + confidence
+- raindrop sensor state + reliability
+- inductive sensor state + reliability
 
 Rules are configurable. On disagreement (example: camera=`dry`, sensor=`wet`), the default policy returns `UNKNOWN` (no actuation) instead of silently choosing.
 
 ## 4. Software components
 
 ### System A — Laptop AI training (Python)
-- `config.py` — single source of truth (labels, preprocessing, training/export settings)
+- `config.py` — single source of truth
 - `dataset_loader.py` — validation, duplicate checks, reproducible split, manifest
 - `preprocessing.py` — shared preprocessing contract
 - `model.py` — MobileNetV1-0.25-96 (recommended) + tiny CNN fallback
 - `train.py` — training, augmentation, checkpoints, history
-- `evaluate.py` — test-set metrics + confusion matrix
+- `evaluate.py` — test-set metrics + confusion matrix + UNKNOWN-threshold analysis
 - `predict.py` — single-image prediction + UNKNOWN threshold
 - `export_model.py` — float TFLite, INT8 TFLite, C array, metadata, report
 
-### System B — ESP32-S3 firmware (C++ skeleton)
+### System B — ESP32-S3 firmware (C++ / ESP-IDF target)
 - `config/*.h` — board/model/sensor/servo config (no assumed pins)
+- `camera_protocol.*` — framed UART/stream image transfer protocol (host-tested)
 - `camera.*` — capture interface (stub until hardware confirmed)
-- `image_processing.*` — resize/normalize/quantize (stub)
-- `ai_inference.*` — TFLite Micro inference (stub)
+- `image_processing.*` — RGB565->RGB888, resize, normalize, int8 quantize (host-tested)
+- `ai_inference.*` — TFLite Micro inference (real implementation for ESP-IDF+TFLM; host fallback)
 - `prediction_handler.*` — probability interpretation
 - `raindrop_sensor.*` — ADC sampling/calibration/fault handling (stub)
-- `classification_logic.*` — configurable decision rules (implemented + tested)
+- `inductive_sensor.*` — inductive metal sensor interface (stub)
+- `classification_logic.*` — configurable decision rules (implemented + host-tested)
 - `servo_controller.*` — safe command interface (actuation disabled)
 - `main.cpp` — orchestration/demo flow
 
 ## 5. Data flow
 
 ```text
-Camera frame
-  -> preprocess (96x96 RGB, normalize, quantize)
+ESP32-CAM (separate MCU)
+  -> capture frame
+  -> resize/encode
+  -> framed packets over UART (CRC16, seq/ack/nack)
+  -> ESP32-S3 receives frame
+
+ESP32-S3
+  -> preprocess (RGB565/RGB888 -> 96x96 RGB, normalize, quantize int8)
   -> TFLite Micro inference (local)
   -> visual probabilities [wet,dry,metal,plastic] + confidence
 
-Raindrop ADC
-  -> filtered reading
-  -> calibrated sensor state (DRY/WET/UNKNOWN/FAULT) + reliability
+Raindrop ADC -> calibrated state (DRY/WET/UNKNOWN/FAULT) + reliability
+Inductive sensor -> state (NO_METAL/METAL_DETECTED/UNKNOWN/FAULT) + reliability
 
 (visual prediction + sensor evidence)
   -> configurable decision layer
@@ -84,15 +97,28 @@ Raindrop ADC
 ## 6. Safety defaults
 
 - confidence below threshold => `UNKNOWN`
-- sensor unreliable/fault => conservative `UNKNOWN` (configurable)
+- raindrop unreliable/fault => conservative `UNKNOWN` (configurable)
+- inductive unreliable/fault when enabled => conservative `UNKNOWN` (configurable)
 - camera/sensor disagreement => `UNKNOWN` by default (configurable)
 - no physical actuation on unknown/unsafe
 - debug mode and actuation enable flags default to safe
+- `WEJ_DEBUG_NO_ACTUATION=1`, `WEJ_ENABLE_ACTUATION=0`
 
-## 7. What is still pending (must be confirmed)
+## 7. Confirmed hardware / still pending
 
-- exact ESP32-S3 board model / flash / PSRAM
-- exact camera module type and wiring
-- raindrop sensor calibration values and mounting method
-- servo models/power/angles/mechanism
+Confirmed:
+- ESP32-S3-N16R8 (16MB flash, 8MB PSRAM)
+- ESP32-CAM + ESP32-CAM-MB
+- camera marking RHYX M21-45 (sensor identity not verified)
+- raindrop sensor present
+- inductive proximity sensor LJ12A3 NPN present
+
+Pending:
+- exact camera sensor/driver and pin mapping
+- ESP32-S3 GPIO pinout selection
+- raindrop calibration values and mounting
+- inductive sensor safe GPIO interface (NPN level concern)
+- servo model/power/angles/mechanism
+- motor driver wiring
+- battery voltage / power regulation
 - final disagreement policy for ambiguous real-world cases
