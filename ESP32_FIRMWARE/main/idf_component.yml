@@ -1,0 +1,5 @@
+## Wall-E Junior main component dependencies
+dependencies:
+  # Espressif's TFLite Micro port - provides tensorflow/lite/micro/* headers
+  # and the interpreter used by ai_inference.cpp.
+  espressif/esp-tflite-micro: "^1.4.4"

@@ -1,0 +1,7 @@
+ESP-IDF build attempt 2026-12-17T20:14:31Z - sandbox network reality
+host: no idf.py/xtensa toolchain preinstalled
+attempt 1: codeload esp-idf v5.3.2 -> OK (56MB, /tmp/esp-idf)
+attempt 2: idf_tools.py install --targets esp32s3 -> FAIL (see idf_build_attempt_install.log): github release-assets TLS EOF x3 retries, exit 1
+attempt 3: idf_tools.py install-python-env -> FAIL (see idf_build_attempt_pyenv.log): dl.espressif.com TLS EOF, exit 1
+attempt 4 (earlier session): curl dl.espressif.com -> HTTP 000; registry.platformio.org -> HTTP 000
+RESULT: ESP-IDF cross-build BLOCKED by sandbox egress policy (toolchain hosts unreachable). Firmware sources + build files complete and committed; host-side smoke compile passes.

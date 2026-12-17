@@ -8,11 +8,45 @@ Firmware for Wall-E Junior (ESP32-S3-N16R8 target, 16MB flash / 8MB PSRAM confir
 - ✅ Camera transfer protocol implemented + host-tested (CRC16 framed packets, chunk/meta/ack)
 - ✅ Image preprocessing implemented + host-tested (RGB565->RGB888, bilinear resize, int8 quantization)
 - ✅ TFLite Micro inference code implemented for ESP-IDF (`ai_inference.cpp`, real TFLM path when headers+model present)
+- ✅ Real inference pipeline wired in `main.cpp` (simulated prediction removed; known-image self-test = diagnostic mode)
+- ✅ INT8 model artifacts committed in `model/` (model_data.cc/.h, tflite, labels, meta, known-image fixture)
+- ✅ ESP-IDF project files present (`CMakeLists.txt`, `main/idf_component.yml` -> `espressif/esp-tflite-micro ^1.4.4`, `sdkconfig.defaults`)
+- ✅ Quantization constants verified + enforced at runtime (input 0.0078431377/-1, output 0.00390625/-128)
+- ✅ Tensor arena 768 KB, allocated in PSRAM at runtime (768 KB default; measured usage printed at init)
 - ✅ Actuation disabled by default (`WEJ_DEBUG_NO_ACTUATION=1`, `WEJ_ENABLE_ACTUATION=0`)
 - ⚠️ Camera capture driver integration: stub (depends on actual sensor/board)
 - ⚠️ Raindrop/inductive ADC/GPIO wiring: stubs (pins/levels not confirmed)
 - ⚠️ Servo PWM control: stub
-- ⚠️ Not built/flashed on real ESP32-S3 in this environment
+- ⚠️ Not built/flashed on real ESP32-S3 in this environment (ESP-IDF toolchain download blocked in sandbox - see `reports/idf_build_attempt_*`)
+
+## ESP-IDF build (target: ESP32-S3)
+
+```bash
+cd ESP32_FIRMWARE
+idf.py set-target esp32s3        # requires ESP-IDF v5.x installed
+idf.py build                     # fetches espressif/esp-tflite-micro ^1.4.4 via
+                                 # main/idf_component.yml (needs internet once)
+idf.py -p <PORT> flash monitor
+```
+
+On boot the firmware prints a banner with quantization constants, runs the
+**known-image self-test** (real TFLite Micro inference on the committed
+fixture, compared against desktop INT8 expected probabilities: `MATCH`/
+`MISMATCH` per class), then runs the camera cycle (falls back to the
+diagnostic when the camera is not present). Tensor-arena usage is printed at
+init (`wej_ai_arena_used_bytes`).
+
+### Model regeneration (training pipeline -> firmware artifacts)
+
+```bash
+# after AI_TRAINING/train.py + evaluate.py + export_model.py:
+.venv/bin/python AI_TRAINING/tools/make_known_image_fixture.py \
+    --image AI_TRAINING/dataset/processed/test/<class>/<file>
+```
+
+`export_model.py` already copies `model_data.cc/.h`, `labels.h/.txt`,
+`model_meta.json` and `wall_e_junior_int8.tflite` into `ESP32_FIRMWARE/model/`
+(all committed - required to reproduce the firmware build).
 
 ## Host tests
 
