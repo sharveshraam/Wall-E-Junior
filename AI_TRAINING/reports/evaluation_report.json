@@ -1,0 +1,120 @@
+{
+  "timestamp": "2026-12-17T05:11:59",
+  "model_path": "AI_TRAINING/models/best_model.keras",
+  "split_dir": "/home/user/Wall-E-Junior/AI_TRAINING/dataset/processed/test",
+  "num_images": 526,
+  "class_names": [
+    "wet",
+    "dry",
+    "metal",
+    "plastic"
+  ],
+  "metrics": {
+    "overall_accuracy": 0.6768060836501901,
+    "macro_precision": 0.6924762801741652,
+    "macro_recall": 0.7128524803718262,
+    "macro_f1": 0.6976809502643675,
+    "weighted_f1": 0.6738751663311787,
+    "per_class": {
+      "wet": {
+        "precision": 0.7857142857142857,
+        "recall": 0.8870967741935484,
+        "f1": 0.8333333333333334,
+        "support": 62
+      },
+      "dry": {
+        "precision": 0.6569767441860465,
+        "recall": 0.7793103448275862,
+        "f1": 0.7129337539432177,
+        "support": 145
+      },
+      "metal": {
+        "precision": 0.7410071942446043,
+        "recall": 0.569060773480663,
+        "f1": 0.64375,
+        "support": 181
+      },
+      "plastic": {
+        "precision": 0.5862068965517241,
+        "recall": 0.6159420289855072,
+        "f1": 0.6007067137809188,
+        "support": 138
+      }
+    },
+    "confusion_matrix": [
+      [
+        55,
+        0,
+        2,
+        5
+      ],
+      [
+        9,
+        113,
+        12,
+        11
+      ],
+      [
+        2,
+        32,
+        103,
+        44
+      ],
+      [
+        4,
+        27,
+        22,
+        85
+      ]
+    ],
+    "labels": [
+      "wet",
+      "dry",
+      "metal",
+      "plastic"
+    ]
+  },
+  "unknown_analysis": {
+    "threshold": 0.6,
+    "total": 526,
+    "unknown_count": 195,
+    "unknown_rate": 0.37072243346007605,
+    "confident_count": 331,
+    "confident_correct": 250,
+    "confident_wrong": 81,
+    "confident_accuracy": 0.7552870090634441,
+    "coverage": 0.629277566539924,
+    "per_class": {
+      "wet": {
+        "total": 62,
+        "unknown": 10,
+        "confident_correct": 49,
+        "confident_wrong": 3
+      },
+      "dry": {
+        "total": 145,
+        "unknown": 37,
+        "confident_correct": 95,
+        "confident_wrong": 13
+      },
+      "metal": {
+        "total": 181,
+        "unknown": 88,
+        "confident_correct": 51,
+        "confident_wrong": 42
+      },
+      "plastic": {
+        "total": 138,
+        "unknown": 60,
+        "confident_correct": 55,
+        "confident_wrong": 23
+      }
+    }
+  },
+  "notes": [
+    "Metrics are on the processed test split only.",
+    "Real-world accuracy depends on dataset size, diversity, lighting, camera angle, and class balance.",
+    "Do not treat this as proof of field performance without hardware-side validation.",
+    "UNKNOWN predictions (below confidence threshold) must not actuate sorting hardware."
+  ]
+}

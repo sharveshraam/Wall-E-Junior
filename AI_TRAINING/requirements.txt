@@ -21,6 +21,10 @@
 #   or follow the official TF Windows GPU setup for your exact TF version.
 
 tensorflow>=2.15,<2.18
+# keras 3.16.0 + numpy 1.26.x breaks model.fit at the end of the first epoch
+# (Variable.__array__(copy=None) rejected by numpy 1.26; ReduceLROnPlateau
+# triggers it). keras 3.15.1 is the known-good pin. Remove when numpy>=2.
+keras==3.15.1
 numpy>=1.24,<3
 Pillow>=10.0
 scikit-learn>=1.3

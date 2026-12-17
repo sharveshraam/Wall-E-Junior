@@ -161,12 +161,17 @@ def build_model(
 
     if model_name in ("mobilenet_v1_0_25_96", "mobilenet_v1_0.25_96", "mobilenet_v1"):
         weights = "imagenet" if (config.USE_PRETRAINED_WEIGHTS if use_pretrained_weights is None else use_pretrained_weights) else None
+        # Transfer learning (pretrained): freeze base in stage 1, train head only,
+        # then unfreeze the top fraction in stage 2 (train.py).
+        # Training FROM SCRATCH (weights=None, e.g. no network access to fetch
+        # ImageNet weights): a frozen random base would make the head useless,
+        # so the whole network must be trainable from the start.
         model = build_mobilenet_v1_0_25(
             input_shape=input_shape,
             num_classes=num_classes,
             weights=weights,
             dropout=0.2,
-            trainable_base=False,  # stage 1: train head only
+            trainable_base=(weights is None),
         )
         return model
 

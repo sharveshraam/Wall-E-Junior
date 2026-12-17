@@ -348,13 +348,17 @@ def train(args: argparse.Namespace) -> dict:
 
     combined_history = {k: list(v) for k, v in history1.history.items()}
 
-    # Stage 2: fine-tune MobileNet base (optional)
+    # Stage 2: fine-tune MobileNet base (optional).
+    # Skipped when training from scratch (--no-pretrained-weights): stage 1
+    # already trained the full network, and unfreeze_top_layers() would
+    # otherwise FREEZE the bottom 70% of the base mid-training.
     did_finetune = False
     if (
         args.model.lower().strip() in ("mobilenet_v1_0_25_96", "mobilenet_v1_0.25_96", "mobilenet_v1")
         and args.fine_tune_epochs > 0
         and not args.no_fine_tune
         and not args.resume
+        and not args.no_pretrained_weights
     ):
         n_unfrozen = unfreeze_top_layers(model, fraction=config.FINE_TUNE_UNFREEZE_FRACTION)
         if n_unfrozen > 0:

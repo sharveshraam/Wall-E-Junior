@@ -28,3 +28,17 @@ def test_build_model_requires_tensorflow_when_missing():
     with pytest.raises(RuntimeError) as exc:
         model.build_model(model_name="tiny_cnn")
     assert "TensorFlow is required" in str(exc.value)
+
+
+def test_mobilenet_from_scratch_keeps_base_trainable():
+    """Without pretrained weights the base must NOT be frozen (random features)."""
+    tf = pytest.importorskip("tensorflow")
+    m = model.build_model(model_name="mobilenet_v1_0_25_96", use_pretrained_weights=False)
+    base_layers = [l for l in m.layers if isinstance(l, tf.keras.Model)]
+    assert base_layers, "expected a nested base Model layer"
+    assert base_layers[0].trainable, "from-scratch training requires trainable base"
+    # Output contract: 4 classes, 96x96x3 input
+    assert m.output_shape[-1] == config.NUM_CLASSES == 4
+    assert tuple(m.input_shape[1:]) == (96, 96, 3)
+    # Head-only path stays frozen for pretrained builds cannot be tested here
+    # (requires downloading ImageNet weights); covered implicitly by train.py.

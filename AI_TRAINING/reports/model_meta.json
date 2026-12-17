@@ -1,0 +1,262 @@
+{
+  "timestamp": "2026-12-17T05:12:53",
+  "git_sha": "2100524942ab771660fd0ef86a5c04d98f35eb59",
+  "source_model": "AI_TRAINING/models/best_model.keras",
+  "model_name": "mobilenet_v1_0_25_96",
+  "class_names": [
+    "wet",
+    "dry",
+    "metal",
+    "plastic"
+  ],
+  "class_display_names": {
+    "wet": "Wet",
+    "dry": "Dry",
+    "metal": "Metal",
+    "plastic": "Plastic"
+  },
+  "num_classes": 4,
+  "input_shape": [
+    96,
+    96,
+    3
+  ],
+  "preprocessing": {
+    "image_width": 96,
+    "image_height": 96,
+    "image_channels": 3,
+    "color_mode": "RGB",
+    "normalization": "mobilenet_v1",
+    "input_shape": [
+      96,
+      96,
+      3
+    ],
+    "dtype": "float32",
+    "resize_method": "bilinear",
+    "pixel_range_input": "[0, 255] uint8 decoded",
+    "pixel_range_output": "[-1.0, 1.0] float32"
+  },
+  "normalization": "mobilenet_v1",
+  "confidence_threshold_default": 0.6,
+  "files": {
+    "float_tflite": "/home/user/Wall-E-Junior/AI_TRAINING/models/wall_e_junior_float32.tflite (865,012 bytes)",
+    "int8_tflite": "/home/user/Wall-E-Junior/AI_TRAINING/models/wall_e_junior_int8.tflite (307,200 bytes)",
+    "c_array_source": "/home/user/Wall-E-Junior/AI_TRAINING/models/model_data.cc",
+    "c_array_header": "/home/user/Wall-E-Junior/AI_TRAINING/models/model_data.h",
+    "labels_txt": "/home/user/Wall-E-Junior/AI_TRAINING/models/labels.txt",
+    "labels_h": "/home/user/Wall-E-Junior/AI_TRAINING/models/labels.h"
+  },
+  "tflite": {
+    "float32": {
+      "input": {
+        "name": "serving_default_image_input:0",
+        "shape": [
+          1,
+          96,
+          96,
+          3
+        ],
+        "dtype": "float32",
+        "quantization_scale": 0.0,
+        "quantization_zero_point": 0
+      },
+      "output": {
+        "name": "StatefulPartitionedCall_1:0",
+        "shape": [
+          1,
+          4
+        ],
+        "dtype": "float32",
+        "quantization_scale": 0.0,
+        "quantization_zero_point": 0
+      },
+      "num_tensors": 93,
+      "total_tensor_bytes_estimate": 2185368
+    },
+    "int8": {
+      "input": {
+        "name": "serving_default_image_input:0",
+        "shape": [
+          1,
+          96,
+          96,
+          3
+        ],
+        "dtype": "int8",
+        "quantization_scale": 0.007812379859387875,
+        "quantization_zero_point": 0
+      },
+      "output": {
+        "name": "StatefulPartitionedCall_1:0",
+        "shape": [
+          1,
+          4
+        ],
+        "dtype": "int8",
+        "quantization_scale": 0.00390625,
+        "quantization_zero_point": -128
+      },
+      "num_tensors": 93,
+      "total_tensor_bytes_estimate": 554592
+    }
+  },
+  "c_array_variant": "int8",
+  "c_array_var_name": "g_wall_e_junior_model",
+  "c_array_len_name": "g_wall_e_junior_model_len",
+  "representative_images_count": 100,
+  "comparison": [
+    {
+      "image": "realwaste_food_organics__Food Organics_237.jpg",
+      "keras_top": "wet",
+      "keras_conf": 0.9701589941978455,
+      "keras_probs": [
+        0.9701589941978455,
+        0.010610610246658325,
+        0.004980916157364845,
+        0.014249428175389767
+      ],
+      "float_tflite_top": "wet",
+      "float_tflite_conf": 0.9701589941978455,
+      "float_tflite_max_abs_diff": 5.4016709327697754e-08,
+      "int8_tflite_top": "wet",
+      "int8_tflite_conf": 0.9765625,
+      "int8_tflite_max_abs_diff": 0.006403505802154541,
+      "int8_tflite_agrees_with_keras": true
+    },
+    {
+      "image": "realwaste_food_organics__Food Organics_295.jpg",
+      "keras_top": "plastic",
+      "keras_conf": 0.552476167678833,
+      "keras_probs": [
+        0.026114381849765778,
+        0.036649156361818314,
+        0.384760320186615,
+        0.552476167678833
+      ],
+      "float_tflite_top": "plastic",
+      "float_tflite_conf": 0.5524753332138062,
+      "float_tflite_max_abs_diff": 8.344650268554688e-07,
+      "int8_tflite_top": "plastic",
+      "int8_tflite_conf": 0.546875,
+      "int8_tflite_max_abs_diff": 0.00586467981338501,
+      "int8_tflite_agrees_with_keras": true
+    },
+    {
+      "image": "realwaste_food_organics__Food Organics_306.jpg",
+      "keras_top": "metal",
+      "keras_conf": 0.6513146162033081,
+      "keras_probs": [
+        0.02510962449014187,
+        0.06602956354618073,
+        0.6513146162033081,
+        0.25754624605178833
+      ],
+      "float_tflite_top": "metal",
+      "float_tflite_conf": 0.6513141393661499,
+      "float_tflite_max_abs_diff": 4.76837158203125e-07,
+      "int8_tflite_top": "metal",
+      "int8_tflite_conf": 0.5859375,
+      "int8_tflite_max_abs_diff": 0.0653771162033081,
+      "int8_tflite_agrees_with_keras": true
+    },
+    {
+      "image": "realwaste_food_organics__Food Organics_332.jpg",
+      "keras_top": "wet",
+      "keras_conf": 0.7765427231788635,
+      "keras_probs": [
+        0.7765427231788635,
+        0.04559459537267685,
+        0.09956507384777069,
+        0.07829763740301132
+      ],
+      "float_tflite_top": "wet",
+      "float_tflite_conf": 0.7765432000160217,
+      "float_tflite_max_abs_diff": 4.76837158203125e-07,
+      "int8_tflite_top": "wet",
+      "int8_tflite_conf": 0.7265625,
+      "int8_tflite_max_abs_diff": 0.049980223178863525,
+      "int8_tflite_agrees_with_keras": true
+    },
+    {
+      "image": "realwaste_food_organics__Food Organics_354.jpg",
+      "keras_top": "wet",
+      "keras_conf": 0.9644567966461182,
+      "keras_probs": [
+        0.9644567966461182,
+        0.023904647678136826,
+        0.003460403298959136,
+        0.008178133517503738
+      ],
+      "float_tflite_top": "wet",
+      "float_tflite_conf": 0.9644569158554077,
+      "float_tflite_max_abs_diff": 1.1920928955078125e-07,
+      "int8_tflite_top": "wet",
+      "int8_tflite_conf": 0.95703125,
+      "int8_tflite_max_abs_diff": 0.007425546646118164,
+      "int8_tflite_agrees_with_keras": true
+    },
+    {
+      "image": "realwaste_food_organics__Food Organics_363.jpg",
+      "keras_top": "wet",
+      "keras_conf": 0.9910524487495422,
+      "keras_probs": [
+        0.9910524487495422,
+        0.0051415148191154,
+        0.0006288327276706696,
+        0.0031771596986800432
+      ],
+      "float_tflite_top": "wet",
+      "float_tflite_conf": 0.9910524487495422,
+      "float_tflite_max_abs_diff": 2.9336661100387573e-08,
+      "int8_tflite_top": "wet",
+      "int8_tflite_conf": 0.9921875,
+      "int8_tflite_max_abs_diff": 0.0012352648191154003,
+      "int8_tflite_agrees_with_keras": true
+    },
+    {
+      "image": "realwaste_food_organics__Food Organics_375.jpg",
+      "keras_top": "wet",
+      "keras_conf": 0.9745733737945557,
+      "keras_probs": [
+        0.9745733737945557,
+        0.009188304655253887,
+        0.005378430709242821,
+        0.010859839618206024
+      ],
+      "float_tflite_top": "wet",
+      "float_tflite_conf": 0.9745733737945557,
+      "float_tflite_max_abs_diff": 4.842877388000488e-08,
+      "int8_tflite_top": "wet",
+      "int8_tflite_conf": 0.96875,
+      "int8_tflite_max_abs_diff": 0.005823373794555664,
+      "int8_tflite_agrees_with_keras": true
+    },
+    {
+      "image": "realwaste_food_organics__Food Organics_380.jpg",
+      "keras_top": "wet",
+      "keras_conf": 0.9405243396759033,
+      "keras_probs": [
+        0.9405243396759033,
+        0.034616775810718536,
+        0.00894030649214983,
+        0.015918558463454247
+      ],
+      "float_tflite_top": "wet",
+      "float_tflite_conf": 0.9405245184898376,
+      "float_tflite_max_abs_diff": 1.7881393432617188e-07,
+      "int8_tflite_top": "wet",
+      "int8_tflite_conf": 0.953125,
+      "int8_tflite_max_abs_diff": 0.01260066032409668,
+      "int8_tflite_agrees_with_keras": true
+    }
+  ],
+  "notes": [
+    "Camera + AI model must visually classify all 4 categories: wet, dry, metal, plastic.",
+    "Raindrop sensor is supporting wetness evidence only; do not use it as sole wet/dry decider.",
+    "Decision layer must combine AI prediction/confidence with sensor state/reliability via configurable rules.",
+    "On camera/sensor disagreement, use configurable rule or UNKNOWN; never silently force a class.",
+    "INT8 model uses full integer quantization (int8 input/output) for TFLite Micro.",
+    "Verify tensor arena size on the actual ESP32-S3 board before claiming deployment success."
+  ]
+}

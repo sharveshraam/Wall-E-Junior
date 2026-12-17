@@ -228,6 +228,157 @@ def find_near_duplicates(
 
 
 # ---------------------------------------------------------------------------
+# Near-duplicate grouping (train/val/test leakage prevention)
+# ---------------------------------------------------------------------------
+# A single aHash is too coarse for landfill-style photos (dark background +
+# centred object): it produced thousands of false pairs on RealWaste. pHash is
+# unstable on high-frequency textures (identical recompressed photos can differ
+# by >25 bits). The reliable and still-cheap test is pixel RMSE on a 32x32 RGB
+# downsample: recompressed/resized copies of the same photo score low, while
+# merely similar scenes score higher.
+#
+# All pairwise RMSEs are computed with blocked matrix multiplication (BLAS),
+# so the O(n^2) comparison stays fast for datasets of this size.
+# Images whose RMSE <= threshold are clustered (union-find) and every cluster
+# is forced into a single split by apply_near_duplicate_groups().
+DEFAULT_RMSE_GROUP_THRESHOLD = 10.0  # on 0..255 scale, 32x32 RGB downsample
+
+
+def _load_feature_matrix(records: list[ImageRecord]):
+    """Stack 32x32x3 RGB downsamples of records into one float32 matrix."""
+    import numpy as np
+
+    n = len(records)
+    feats = np.empty((n, 32 * 32 * 3), dtype=np.float32)
+    for i, r in enumerate(records):
+        with Image.open(r.path) as im:
+            arr = im.convert("RGB").resize((32, 32), Image.Resampling.LANCZOS)
+            feats[i] = np.asarray(arr, dtype=np.float32).reshape(-1)
+    return feats
+
+
+def find_near_duplicate_groups(
+    records: list[ImageRecord],
+    rmse_threshold: float = DEFAULT_RMSE_GROUP_THRESHOLD,
+    block_size: int = 1024,
+) -> list[list[ImageRecord]]:
+    """Cluster near-identical images so they can be kept in one split.
+
+    Two records are linked when their 32x32 RGB RMSE <= rmse_threshold
+    (0..255 scale). Pairwise distances are computed in blocks via matrix
+    multiplication. Returns clusters with >= 2 members (deterministic order).
+    """
+    import numpy as np
+
+    ok = sorted([r for r in records if r.status == "ok"], key=lambda r: r.relative_path)
+    n = len(ok)
+    if n < 2 or rmse_threshold < 0:
+        return []
+
+    feats = _load_feature_matrix(ok)
+    sq = (feats * feats).sum(axis=1)
+    dims = feats.shape[1]
+
+    parent = list(range(n))
+
+    def find(x: int) -> int:
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    def union(a: int, b: int) -> None:
+        ra, rb = find(a), find(b)
+        if ra != rb:
+            parent[ra] = rb
+
+    thr_sq = (rmse_threshold ** 2) * dims
+    for start in range(0, n, block_size):
+        end = min(start + block_size, n)
+        # Squared distances between rows [start:end] and all columns.
+        d2 = sq[start:end, None] + sq[None, :] - 2.0 * (feats[start:end] @ feats.T)
+        np.maximum(d2, 0.0, out=d2)
+        # Only consider columns j > i (each unordered pair visited once).
+        rows = np.arange(start, end)
+        for local_r, i in enumerate(rows):
+            j_from = i + 1
+            if j_from >= n:
+                continue
+            hit = np.nonzero(d2[local_r, j_from:] <= thr_sq)[0]
+            for j in hit:
+                union(int(i), int(j_from + j))
+
+    clusters: dict[int, list[ImageRecord]] = defaultdict(list)
+    for i in range(n):
+        clusters[find(i)].append(ok[i])
+    groups = [members for members in clusters.values() if len(members) >= 2]
+    groups.sort(key=lambda g: g[0].relative_path)
+    return groups
+
+
+def apply_near_duplicate_groups(
+    splits: list[SplitRecord],
+    groups: list[list[ImageRecord]],
+) -> tuple[list[SplitRecord], int]:
+    """Force every near-duplicate group into a single split.
+
+    Keeps the majority split of each group (ties -> earliest split in
+    (train, val, test) order) and moves the remaining members there, so
+    near-identical images can never leak across train/val/test.
+    Returns (new_splits, number_of_groups_applied).
+    """
+    if not groups:
+        return splits, 0
+
+    split_priority = {"train": 0, "val": 1, "test": 2}
+    by_path: dict[str, SplitRecord] = {s.relative_path: s for s in splits}
+    group_paths = [set(r.relative_path for r in g) for g in groups]
+
+    # Determine target split per group (majority vote, deterministic tie-break).
+    target: dict[str, str] = {}
+    for paths in group_paths:
+        members = [by_path[p] for p in paths if p in by_path]
+        if len(members) < 2:
+            continue
+        votes = Counter(m.split for m in members)
+        best_count = max(votes.values())
+        candidates = sorted(
+            [s for s, c in votes.items() if c == best_count],
+            key=lambda s: split_priority.get(s, 99),
+        )
+        chosen = candidates[0]
+        for p in paths:
+            target[p] = chosen
+
+    applied = 0
+    new_splits: list[SplitRecord] = []
+    seen_group: set[str] = set()
+    for s in splits:
+        if s.relative_path in target and s.split != target[s.relative_path]:
+            s = SplitRecord(
+                path=s.path,
+                relative_path=s.relative_path,
+                class_name=s.class_name,
+                label_index=s.label_index,
+                split=target[s.relative_path],
+                sha256=s.sha256,
+                ahash=s.ahash,
+            )
+        new_splits.append(s)
+
+    # Count groups actually merged (>= 2 members ended up in one split).
+    for paths in group_paths:
+        key = tuple(sorted(paths))
+        if key in seen_group:
+            continue
+        seen_group.add(key)
+        members = [s for s in new_splits if s.relative_path in paths]
+        if len({m.split for m in members}) == 1:
+            applied += 1
+    return new_splits, applied
+
+
+# ---------------------------------------------------------------------------
 # Statistics / reporting
 # ---------------------------------------------------------------------------
 def compute_class_distribution(records: list[ImageRecord], class_names: list[str] | None = None) -> dict[str, int]:
@@ -397,6 +548,10 @@ def materialize_split(
     output_dir = Path(output_dir or config.PROCESSED_DATASET_DIR)
     if clean and output_dir.exists():
         shutil.rmtree(output_dir)
+    # Repo convention keeps processed/ tracked via .gitkeep (see .gitignore);
+    # recreate it after a clean so `git status` stays clean after --prepare.
+    output_dir.mkdir(parents=True, exist_ok=True)
+    (output_dir / ".gitkeep").touch()
 
     for split_name in ("train", "val", "test"):
         for class_name in config.CLASS_NAMES:
@@ -459,6 +614,8 @@ def prepare_dataset(
     clean: bool = True,
     min_size: int = 16,
     near_dup_distance: int = 4,
+    group_near_dups: bool = True,
+    rmse_group_threshold: float = DEFAULT_RMSE_GROUP_THRESHOLD,
 ) -> dict:
     """Validate raw data, report issues, split, and materialize processed dataset.
 
@@ -521,6 +678,28 @@ def prepare_dataset(
         seed=seed,
         class_names=class_names,
     )
+
+    # Leakage prevention: keep near-identical images in the SAME split.
+    dup_groups: list[list[ImageRecord]] = []
+    groups_applied = 0
+    if group_near_dups and ok_records:
+        print()
+        print("Near-duplicate grouping (leakage prevention)...")
+        print(f"  RMSE threshold : {rmse_group_threshold} (32x32 RGB, 0..255)")
+        dup_groups = find_near_duplicate_groups(
+            ok_records,
+            rmse_threshold=rmse_group_threshold,
+        )
+        splits, groups_applied = apply_near_duplicate_groups(splits, dup_groups)
+        print(f"  near-identical groups found : {len(dup_groups)}")
+        print(f"  groups forced into one split: {groups_applied}")
+        print("  NOTE: grouping only catches near-identical images (32x32 RGB RMSE).")
+        print("        Different photos of the same physical object cannot be")
+        print("        guaranteed by perceptual hashing alone.")
+    elif not group_near_dups:
+        print()
+        print("Near-duplicate grouping DISABLED by flag.")
+
     out = materialize_split(splits, output_dir=output_dir, clean=clean)
     summary = summarize_split(splits, class_names)
 
@@ -536,6 +715,12 @@ def prepare_dataset(
         "exact_duplicate_groups": len(exact_dups),
         "cross_class_duplicate_groups": len(cross_class_dups),
         "near_duplicate_pairs": len(near_dups),
+        "near_dup_grouping": {
+            "enabled": bool(group_near_dups),
+            "rmse_threshold": rmse_group_threshold,
+            "groups_found": len(dup_groups),
+            "groups_applied": groups_applied,
+        },
         "split_summary": summary,
         "seed": seed,
         "ratios": {"train": config.TRAIN_RATIO, "val": config.VAL_RATIO, "test": config.TEST_RATIO},
@@ -554,9 +739,9 @@ def prepare_dataset(
     print("Summary: ", out / "split_summary.json")
     print()
     print("NOTE: exact duplicates were removed before splitting.")
-    print("NOTE: near-duplicate detection is heuristic; different photos of the")
-    print("      SAME physical object may still leak across splits if you took")
-    print("      multiple shots. Keep test images genuinely unseen.")
+    print("NOTE: near-identical images (RMSE-confirmed) were forced into the")
+    print("      same split. Different photos of the SAME physical object")
+    print("      may still leak across splits; keep test images genuinely unseen.")
 
     return {
         "raw_dir": str(raw_dir),
@@ -582,7 +767,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--report-only", action="store_true", help="Scan and report only; do not write split.")
     p.add_argument("--prepare", action="store_true", help="Validate, split, and write processed dataset (default action).")
     p.add_argument("--min-size", type=int, default=16, help="Minimum image width/height in pixels.")
-    p.add_argument("--near-dup-distance", type=int, default=4, help="aHash Hamming distance threshold.")
+    p.add_argument("--near-dup-distance", type=int, default=4, help="aHash Hamming distance threshold (report only).")
+    p.add_argument("--no-near-dup-grouping", action="store_true",
+                   help="Disable forcing near-identical images into the same split (default: grouping ON).")
+    p.add_argument("--rmse-group-threshold", type=float, default=DEFAULT_RMSE_GROUP_THRESHOLD,
+                   help="32x32 RGB RMSE threshold (0..255) for near-dup grouping.")
     return p
 
 
@@ -606,6 +795,8 @@ def main() -> None:
         clean=not args.no_clean,
         min_size=args.min_size,
         near_dup_distance=args.near_dup_distance,
+        group_near_dups=not args.no_near_dup_grouping,
+        rmse_group_threshold=args.rmse_group_threshold,
     )
 
 
