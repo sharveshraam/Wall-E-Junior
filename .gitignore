@@ -69,5 +69,8 @@ ESP32_FIRMWARE/model/*
 /stash/
 AI_TRAINING/dataset/hf_stash/
 
+# Quarantined cross-class duplicate images (moved, never committed)
+AI_TRAINING/dataset/raw_quarantine/
+
 # Logs
 *.log

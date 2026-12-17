@@ -1,6 +1,6 @@
 {
-  "timestamp": "2026-12-17T05:12:53",
-  "git_sha": "2100524942ab771660fd0ef86a5c04d98f35eb59",
+  "timestamp": "2026-12-17T10:09:37",
+  "git_sha": "a910b4e8fb266b947bcfe7ea3debca09c5536c45",
   "source_model": "AI_TRAINING/models/best_model.keras",
   "model_name": "mobilenet_v1_0_25_96",
   "class_names": [
@@ -84,8 +84,8 @@
           3
         ],
         "dtype": "int8",
-        "quantization_scale": 0.007812379859387875,
-        "quantization_zero_point": 0
+        "quantization_scale": 0.007843137718737125,
+        "quantization_zero_point": -1
       },
       "output": {
         "name": "StatefulPartitionedCall_1:0",
@@ -107,147 +107,147 @@
   "representative_images_count": 100,
   "comparison": [
     {
-      "image": "realwaste_food_organics__Food Organics_237.jpg",
-      "keras_top": "wet",
-      "keras_conf": 0.9701589941978455,
+      "image": "realwaste_paper__Paper_168.jpg",
+      "keras_top": "dry",
+      "keras_conf": 0.40370309352874756,
       "keras_probs": [
-        0.9701589941978455,
-        0.010610610246658325,
-        0.004980916157364845,
-        0.014249428175389767
+        2.2608659492107108e-05,
+        0.40370309352874756,
+        0.23732997477054596,
+        0.358944296836853
       ],
-      "float_tflite_top": "wet",
-      "float_tflite_conf": 0.9701589941978455,
-      "float_tflite_max_abs_diff": 5.4016709327697754e-08,
-      "int8_tflite_top": "wet",
-      "int8_tflite_conf": 0.9765625,
-      "int8_tflite_max_abs_diff": 0.006403505802154541,
+      "float_tflite_top": "dry",
+      "float_tflite_conf": 0.4037033021450043,
+      "float_tflite_max_abs_diff": 2.086162567138672e-07,
+      "int8_tflite_top": "dry",
+      "int8_tflite_conf": 0.39453125,
+      "int8_tflite_max_abs_diff": 0.03558695316314697,
       "int8_tflite_agrees_with_keras": true
     },
     {
-      "image": "realwaste_food_organics__Food Organics_295.jpg",
-      "keras_top": "plastic",
-      "keras_conf": 0.552476167678833,
+      "image": "tb_garbage_dataset_cardboard_005013.jpg",
+      "keras_top": "dry",
+      "keras_conf": 0.4290987253189087,
       "keras_probs": [
-        0.026114381849765778,
-        0.036649156361818314,
-        0.384760320186615,
-        0.552476167678833
+        7.307321357075125e-05,
+        0.4290987253189087,
+        0.3749065697193146,
+        0.1959216445684433
       ],
-      "float_tflite_top": "plastic",
-      "float_tflite_conf": 0.5524753332138062,
-      "float_tflite_max_abs_diff": 8.344650268554688e-07,
-      "int8_tflite_top": "plastic",
-      "int8_tflite_conf": 0.546875,
-      "int8_tflite_max_abs_diff": 0.00586467981338501,
+      "float_tflite_top": "dry",
+      "float_tflite_conf": 0.42909908294677734,
+      "float_tflite_max_abs_diff": 3.5762786865234375e-07,
+      "int8_tflite_top": "dry",
+      "int8_tflite_conf": 0.42578125,
+      "int8_tflite_max_abs_diff": 0.007905930280685425,
       "int8_tflite_agrees_with_keras": true
     },
     {
-      "image": "realwaste_food_organics__Food Organics_306.jpg",
+      "image": "tb_garbage_dataset_cardboard_005117.jpg",
+      "keras_top": "dry",
+      "keras_conf": 0.7223088145256042,
+      "keras_probs": [
+        8.712195267435163e-06,
+        0.7223088145256042,
+        0.07633969932794571,
+        0.20134274661540985
+      ],
+      "float_tflite_top": "dry",
+      "float_tflite_conf": 0.7223089337348938,
+      "float_tflite_max_abs_diff": 1.1920928955078125e-07,
+      "int8_tflite_top": "dry",
+      "int8_tflite_conf": 0.7265625,
+      "int8_tflite_max_abs_diff": 0.006030246615409851,
+      "int8_tflite_agrees_with_keras": true
+    },
+    {
+      "image": "tb_garbage_dataset_cardboard_005513.jpg",
+      "keras_top": "dry",
+      "keras_conf": 0.7114800214767456,
+      "keras_probs": [
+        1.2272320418560412e-05,
+        0.7114800214767456,
+        0.09736276417970657,
+        0.19114486873149872
+      ],
+      "float_tflite_top": "dry",
+      "float_tflite_conf": 0.7114799618721008,
+      "float_tflite_max_abs_diff": 5.960464477539063e-08,
+      "int8_tflite_top": "dry",
+      "int8_tflite_conf": 0.71875,
+      "int8_tflite_max_abs_diff": 0.015363618731498718,
+      "int8_tflite_agrees_with_keras": true
+    },
+    {
+      "image": "tb_garbage_dataset_cardboard_005710.jpg",
+      "keras_top": "dry",
+      "keras_conf": 0.499030739068985,
+      "keras_probs": [
+        0.019338922575116158,
+        0.499030739068985,
+        0.30769988894462585,
+        0.17393040657043457
+      ],
+      "float_tflite_top": "dry",
+      "float_tflite_conf": 0.4990311563014984,
+      "float_tflite_max_abs_diff": 4.172325134277344e-07,
+      "int8_tflite_top": "dry",
+      "int8_tflite_conf": 0.52734375,
+      "int8_tflite_max_abs_diff": 0.028313010931015015,
+      "int8_tflite_agrees_with_keras": true
+    },
+    {
+      "image": "tb_garbage_dataset_cardboard_005778.jpg",
       "keras_top": "metal",
-      "keras_conf": 0.6513146162033081,
+      "keras_conf": 0.4628506004810333,
       "keras_probs": [
-        0.02510962449014187,
-        0.06602956354618073,
-        0.6513146162033081,
-        0.25754624605178833
+        1.7144655430456623e-05,
+        0.19232024252414703,
+        0.4628506004810333,
+        0.34481194615364075
       ],
       "float_tflite_top": "metal",
-      "float_tflite_conf": 0.6513141393661499,
-      "float_tflite_max_abs_diff": 4.76837158203125e-07,
+      "float_tflite_conf": 0.46285030245780945,
+      "float_tflite_max_abs_diff": 2.980232238769531e-07,
       "int8_tflite_top": "metal",
-      "int8_tflite_conf": 0.5859375,
-      "int8_tflite_max_abs_diff": 0.0653771162033081,
+      "int8_tflite_conf": 0.4765625,
+      "int8_tflite_max_abs_diff": 0.016538992524147034,
       "int8_tflite_agrees_with_keras": true
     },
     {
-      "image": "realwaste_food_organics__Food Organics_332.jpg",
-      "keras_top": "wet",
-      "keras_conf": 0.7765427231788635,
+      "image": "tb_garbage_dataset_cardboard_005843.jpg",
+      "keras_top": "dry",
+      "keras_conf": 0.863103985786438,
       "keras_probs": [
-        0.7765427231788635,
-        0.04559459537267685,
-        0.09956507384777069,
-        0.07829763740301132
+        8.20485638541868e-06,
+        0.863103985786438,
+        0.034986238926649094,
+        0.10190153121948242
       ],
-      "float_tflite_top": "wet",
-      "float_tflite_conf": 0.7765432000160217,
-      "float_tflite_max_abs_diff": 4.76837158203125e-07,
-      "int8_tflite_top": "wet",
-      "int8_tflite_conf": 0.7265625,
-      "int8_tflite_max_abs_diff": 0.049980223178863525,
+      "float_tflite_top": "dry",
+      "float_tflite_conf": 0.8631042838096619,
+      "float_tflite_max_abs_diff": 2.980232238769531e-07,
+      "int8_tflite_top": "dry",
+      "int8_tflite_conf": 0.86328125,
+      "int8_tflite_max_abs_diff": 0.0003390312194824219,
       "int8_tflite_agrees_with_keras": true
     },
     {
-      "image": "realwaste_food_organics__Food Organics_354.jpg",
-      "keras_top": "wet",
-      "keras_conf": 0.9644567966461182,
+      "image": "tb_garbage_dataset_cardboard_005885.jpg",
+      "keras_top": "dry",
+      "keras_conf": 0.6750420928001404,
       "keras_probs": [
-        0.9644567966461182,
-        0.023904647678136826,
-        0.003460403298959136,
-        0.008178133517503738
+        8.34461570775602e-06,
+        0.6750420928001404,
+        0.08667152374982834,
+        0.23827804625034332
       ],
-      "float_tflite_top": "wet",
-      "float_tflite_conf": 0.9644569158554077,
-      "float_tflite_max_abs_diff": 1.1920928955078125e-07,
-      "int8_tflite_top": "wet",
-      "int8_tflite_conf": 0.95703125,
-      "int8_tflite_max_abs_diff": 0.007425546646118164,
-      "int8_tflite_agrees_with_keras": true
-    },
-    {
-      "image": "realwaste_food_organics__Food Organics_363.jpg",
-      "keras_top": "wet",
-      "keras_conf": 0.9910524487495422,
-      "keras_probs": [
-        0.9910524487495422,
-        0.0051415148191154,
-        0.0006288327276706696,
-        0.0031771596986800432
-      ],
-      "float_tflite_top": "wet",
-      "float_tflite_conf": 0.9910524487495422,
-      "float_tflite_max_abs_diff": 2.9336661100387573e-08,
-      "int8_tflite_top": "wet",
-      "int8_tflite_conf": 0.9921875,
-      "int8_tflite_max_abs_diff": 0.0012352648191154003,
-      "int8_tflite_agrees_with_keras": true
-    },
-    {
-      "image": "realwaste_food_organics__Food Organics_375.jpg",
-      "keras_top": "wet",
-      "keras_conf": 0.9745733737945557,
-      "keras_probs": [
-        0.9745733737945557,
-        0.009188304655253887,
-        0.005378430709242821,
-        0.010859839618206024
-      ],
-      "float_tflite_top": "wet",
-      "float_tflite_conf": 0.9745733737945557,
-      "float_tflite_max_abs_diff": 4.842877388000488e-08,
-      "int8_tflite_top": "wet",
-      "int8_tflite_conf": 0.96875,
-      "int8_tflite_max_abs_diff": 0.005823373794555664,
-      "int8_tflite_agrees_with_keras": true
-    },
-    {
-      "image": "realwaste_food_organics__Food Organics_380.jpg",
-      "keras_top": "wet",
-      "keras_conf": 0.9405243396759033,
-      "keras_probs": [
-        0.9405243396759033,
-        0.034616775810718536,
-        0.00894030649214983,
-        0.015918558463454247
-      ],
-      "float_tflite_top": "wet",
-      "float_tflite_conf": 0.9405245184898376,
-      "float_tflite_max_abs_diff": 1.7881393432617188e-07,
-      "int8_tflite_top": "wet",
-      "int8_tflite_conf": 0.953125,
-      "int8_tflite_max_abs_diff": 0.01260066032409668,
+      "float_tflite_top": "dry",
+      "float_tflite_conf": 0.6750426292419434,
+      "float_tflite_max_abs_diff": 5.364418029785156e-07,
+      "int8_tflite_top": "dry",
+      "int8_tflite_conf": 0.67578125,
+      "int8_tflite_max_abs_diff": 0.0007391571998596191,
       "int8_tflite_agrees_with_keras": true
     }
   ],

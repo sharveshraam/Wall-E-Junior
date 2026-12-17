@@ -1,7 +1,7 @@
 # Wall-E Junior — Deployment Report
 
-- Generated: 2026-12-17T05:12:53
-- Git commit: 2100524942ab771660fd0ef86a5c04d98f35eb59
+- Generated: 2026-12-17T10:09:37
+- Git commit: a910b4e8fb266b947bcfe7ea3debca09c5536c45
 - Source model: `AI_TRAINING/models/best_model.keras`
 - Model name: mobilenet_v1_0_25_96
 - Classes (4): wet, dry, metal, plastic
@@ -40,7 +40,7 @@
 
 ### int8
 
-- input: `{'name': 'serving_default_image_input:0', 'shape': [1, 96, 96, 3], 'dtype': 'int8', 'quantization_scale': 0.007812379859387875, 'quantization_zero_point': 0}`
+- input: `{'name': 'serving_default_image_input:0', 'shape': [1, 96, 96, 3], 'dtype': 'int8', 'quantization_scale': 0.007843137718737125, 'quantization_zero_point': -1}`
 - output: `{'name': 'StatefulPartitionedCall_1:0', 'shape': [1, 4], 'dtype': 'int8', 'quantization_scale': 0.00390625, 'quantization_zero_point': -128}`
 - num_tensors: `93`
 - total_tensor_bytes_estimate: `554592`
@@ -49,14 +49,14 @@
 
 | image | keras_top | float_top | int8_top | int8 agrees | keras conf | int8 conf | max abs diff |
 |---|---|---|---|---:|---:|---:|---:|
-| realwaste_food_organics__Food Organics_237.jpg | wet | wet | wet | True | 0.9702 | 0.9766 | 0.006404 |
-| realwaste_food_organics__Food Organics_295.jpg | plastic | plastic | plastic | True | 0.5525 | 0.5469 | 0.005865 |
-| realwaste_food_organics__Food Organics_306.jpg | metal | metal | metal | True | 0.6513 | 0.5859 | 0.065377 |
-| realwaste_food_organics__Food Organics_332.jpg | wet | wet | wet | True | 0.7765 | 0.7266 | 0.049980 |
-| realwaste_food_organics__Food Organics_354.jpg | wet | wet | wet | True | 0.9645 | 0.9570 | 0.007426 |
-| realwaste_food_organics__Food Organics_363.jpg | wet | wet | wet | True | 0.9911 | 0.9922 | 0.001235 |
-| realwaste_food_organics__Food Organics_375.jpg | wet | wet | wet | True | 0.9746 | 0.9688 | 0.005823 |
-| realwaste_food_organics__Food Organics_380.jpg | wet | wet | wet | True | 0.9405 | 0.9531 | 0.012601 |
+| realwaste_paper__Paper_168.jpg | dry | dry | dry | True | 0.4037 | 0.3945 | 0.035587 |
+| tb_garbage_dataset_cardboard_005013.jpg | dry | dry | dry | True | 0.4291 | 0.4258 | 0.007906 |
+| tb_garbage_dataset_cardboard_005117.jpg | dry | dry | dry | True | 0.7223 | 0.7266 | 0.006030 |
+| tb_garbage_dataset_cardboard_005513.jpg | dry | dry | dry | True | 0.7115 | 0.7188 | 0.015364 |
+| tb_garbage_dataset_cardboard_005710.jpg | dry | dry | dry | True | 0.4990 | 0.5273 | 0.028313 |
+| tb_garbage_dataset_cardboard_005778.jpg | metal | metal | metal | True | 0.4629 | 0.4766 | 0.016539 |
+| tb_garbage_dataset_cardboard_005843.jpg | dry | dry | dry | True | 0.8631 | 0.8633 | 0.000339 |
+| tb_garbage_dataset_cardboard_005885.jpg | dry | dry | dry | True | 0.6750 | 0.6758 | 0.000739 |
 
 ## Memory / deployment notes
 
