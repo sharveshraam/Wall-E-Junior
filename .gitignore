@@ -64,5 +64,10 @@ ESP32_FIRMWARE/model/*
 !ESP32_FIRMWARE/model/.gitkeep
 !ESP32_FIRMWARE/model/README.md
 
+# Temporary dataset transfer stash (materialized from tag wej-data-stash;
+# never committed to any branch, deleted after extraction)
+/stash/
+AI_TRAINING/dataset/hf_stash/
+
 # Logs
 *.log
