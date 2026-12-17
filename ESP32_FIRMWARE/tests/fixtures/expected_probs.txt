@@ -1,0 +1,7 @@
+source=realwaste_paper__Paper_123.jpg
+size=524x524
+tflite_sha256=f7675110409c282a39d8fff131c61ebd0c00d95c8de72a3267367491951a8bb9
+wet=0.335938
+dry=0.058594
+metal=0.484375
+plastic=0.125000

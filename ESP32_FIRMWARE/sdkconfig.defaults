@@ -1,0 +1,16 @@
+# Wall-E Junior sdkconfig defaults (ESP32-S3-N16R8: 16 MB flash, 8 MB PSRAM)
+#
+# Tensor arena (~768 KB) does not fit internal SRAM comfortably alongside the
+# app, so PSRAM is enabled and the arena is allocated with heap_caps_malloc
+# (MALLOC_CAP_SPIRAM) at runtime, falling back to internal RAM if absent.
+
+# PSRAM (board variant: confirm quad vs octal for the exact breakout)
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_USE_MALLOC=y
+CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=16384
+
+# Main task stack: TFLM interpreter + preprocessing use moderate stack.
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
+
+# Flash: model (~307 KB) + app fit easily in 16 MB.
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y

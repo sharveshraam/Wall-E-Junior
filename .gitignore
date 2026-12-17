@@ -1,0 +1,89 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.so
+*.egg-info/
+.eggs/
+*.egg
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Generated dataset contents (keep folder structure via .gitkeep)
+AI_TRAINING/dataset/raw/**
+!AI_TRAINING/dataset/raw/**/
+!AI_TRAINING/dataset/raw/**/.gitkeep
+
+# Downloaded external dataset sources (large; do not commit)
+AI_TRAINING/dataset/realwaste_original/
+AI_TRAINING/dataset/realwaste_original.zip
+
+AI_TRAINING/dataset/processed/**
+!AI_TRAINING/dataset/processed/**/
+!AI_TRAINING/dataset/processed/**/.gitkeep
+
+# Training outputs / generated models (large/binary, reproducible)
+AI_TRAINING/models/**
+!AI_TRAINING/models/**/
+!AI_TRAINING/models/**/.gitkeep
+AI_TRAINING/outputs/**
+!AI_TRAINING/outputs/**/
+!AI_TRAINING/outputs/**/.gitkeep
+
+# Deployment artifacts (generated; keep .gitkeep)
+DEPLOYMENT/model_artifacts/**
+!DEPLOYMENT/model_artifacts/**/
+!DEPLOYMENT/model_artifacts/**/.gitkeep
+
+# ESP32 build outputs
+ESP32_FIRMWARE/build/
+ESP32_FIRMWARE/.pio/
+ESP32_FIRMWARE/.pioenvs/
+ESP32_FIRMWARE/.piolibdeps/
+ESP32_FIRMWARE/managed_components/
+ESP32_FIRMWARE/sdkconfig
+ESP32_FIRMWARE/sdkconfig.old
+ESP32_FIRMWARE/dependencies.lock
+
+# Generated firmware model artifacts (export copies them here).
+# Deployment artifacts REQUIRED to reproduce the firmware build are COMMITTED:
+#   model_data.cc/.h  - INT8 model C array (build input)
+#   labels.h/.txt     - class order (wet, dry, metal, plastic)
+#   model_meta.json   - quantization metadata
+#   wall_e_junior_int8.tflite - exact model bytes (checksum reference)
+#   known_image_input.h       - known-image diagnostic fixture
+ESP32_FIRMWARE/model/*
+!ESP32_FIRMWARE/model/.gitkeep
+!ESP32_FIRMWARE/model/README.md
+!ESP32_FIRMWARE/model/model_data.cc
+!ESP32_FIRMWARE/model/model_data.h
+!ESP32_FIRMWARE/model/labels.h
+!ESP32_FIRMWARE/model/labels.txt
+!ESP32_FIRMWARE/model/model_meta.json
+!ESP32_FIRMWARE/model/wall_e_junior_int8.tflite
+!ESP32_FIRMWARE/model/known_image_input.h
+
+# Temporary dataset transfer stash (materialized from tag wej-data-stash;
+# never committed to any branch, deleted after extraction)
+/stash/
+AI_TRAINING/dataset/hf_stash/
+
+# Quarantined cross-class duplicate images (moved, never committed)
+AI_TRAINING/dataset/raw_quarantine/
+
+# Logs
+*.log

@@ -1,0 +1,262 @@
+{
+  "timestamp": "2026-12-17T10:09:37",
+  "git_sha": "a910b4e8fb266b947bcfe7ea3debca09c5536c45",
+  "source_model": "AI_TRAINING/models/best_model.keras",
+  "model_name": "mobilenet_v1_0_25_96",
+  "class_names": [
+    "wet",
+    "dry",
+    "metal",
+    "plastic"
+  ],
+  "class_display_names": {
+    "wet": "Wet",
+    "dry": "Dry",
+    "metal": "Metal",
+    "plastic": "Plastic"
+  },
+  "num_classes": 4,
+  "input_shape": [
+    96,
+    96,
+    3
+  ],
+  "preprocessing": {
+    "image_width": 96,
+    "image_height": 96,
+    "image_channels": 3,
+    "color_mode": "RGB",
+    "normalization": "mobilenet_v1",
+    "input_shape": [
+      96,
+      96,
+      3
+    ],
+    "dtype": "float32",
+    "resize_method": "bilinear",
+    "pixel_range_input": "[0, 255] uint8 decoded",
+    "pixel_range_output": "[-1.0, 1.0] float32"
+  },
+  "normalization": "mobilenet_v1",
+  "confidence_threshold_default": 0.6,
+  "files": {
+    "float_tflite": "/home/user/Wall-E-Junior/AI_TRAINING/models/wall_e_junior_float32.tflite (865,012 bytes)",
+    "int8_tflite": "/home/user/Wall-E-Junior/AI_TRAINING/models/wall_e_junior_int8.tflite (307,200 bytes)",
+    "c_array_source": "/home/user/Wall-E-Junior/AI_TRAINING/models/model_data.cc",
+    "c_array_header": "/home/user/Wall-E-Junior/AI_TRAINING/models/model_data.h",
+    "labels_txt": "/home/user/Wall-E-Junior/AI_TRAINING/models/labels.txt",
+    "labels_h": "/home/user/Wall-E-Junior/AI_TRAINING/models/labels.h"
+  },
+  "tflite": {
+    "float32": {
+      "input": {
+        "name": "serving_default_image_input:0",
+        "shape": [
+          1,
+          96,
+          96,
+          3
+        ],
+        "dtype": "float32",
+        "quantization_scale": 0.0,
+        "quantization_zero_point": 0
+      },
+      "output": {
+        "name": "StatefulPartitionedCall_1:0",
+        "shape": [
+          1,
+          4
+        ],
+        "dtype": "float32",
+        "quantization_scale": 0.0,
+        "quantization_zero_point": 0
+      },
+      "num_tensors": 93,
+      "total_tensor_bytes_estimate": 2185368
+    },
+    "int8": {
+      "input": {
+        "name": "serving_default_image_input:0",
+        "shape": [
+          1,
+          96,
+          96,
+          3
+        ],
+        "dtype": "int8",
+        "quantization_scale": 0.007843137718737125,
+        "quantization_zero_point": -1
+      },
+      "output": {
+        "name": "StatefulPartitionedCall_1:0",
+        "shape": [
+          1,
+          4
+        ],
+        "dtype": "int8",
+        "quantization_scale": 0.00390625,
+        "quantization_zero_point": -128
+      },
+      "num_tensors": 93,
+      "total_tensor_bytes_estimate": 554592
+    }
+  },
+  "c_array_variant": "int8",
+  "c_array_var_name": "g_wall_e_junior_model",
+  "c_array_len_name": "g_wall_e_junior_model_len",
+  "representative_images_count": 100,
+  "comparison": [
+    {
+      "image": "realwaste_paper__Paper_168.jpg",
+      "keras_top": "dry",
+      "keras_conf": 0.40370309352874756,
+      "keras_probs": [
+        2.2608659492107108e-05,
+        0.40370309352874756,
+        0.23732997477054596,
+        0.358944296836853
+      ],
+      "float_tflite_top": "dry",
+      "float_tflite_conf": 0.4037033021450043,
+      "float_tflite_max_abs_diff": 2.086162567138672e-07,
+      "int8_tflite_top": "dry",
+      "int8_tflite_conf": 0.39453125,
+      "int8_tflite_max_abs_diff": 0.03558695316314697,
+      "int8_tflite_agrees_with_keras": true
+    },
+    {
+      "image": "tb_garbage_dataset_cardboard_005013.jpg",
+      "keras_top": "dry",
+      "keras_conf": 0.4290987253189087,
+      "keras_probs": [
+        7.307321357075125e-05,
+        0.4290987253189087,
+        0.3749065697193146,
+        0.1959216445684433
+      ],
+      "float_tflite_top": "dry",
+      "float_tflite_conf": 0.42909908294677734,
+      "float_tflite_max_abs_diff": 3.5762786865234375e-07,
+      "int8_tflite_top": "dry",
+      "int8_tflite_conf": 0.42578125,
+      "int8_tflite_max_abs_diff": 0.007905930280685425,
+      "int8_tflite_agrees_with_keras": true
+    },
+    {
+      "image": "tb_garbage_dataset_cardboard_005117.jpg",
+      "keras_top": "dry",
+      "keras_conf": 0.7223088145256042,
+      "keras_probs": [
+        8.712195267435163e-06,
+        0.7223088145256042,
+        0.07633969932794571,
+        0.20134274661540985
+      ],
+      "float_tflite_top": "dry",
+      "float_tflite_conf": 0.7223089337348938,
+      "float_tflite_max_abs_diff": 1.1920928955078125e-07,
+      "int8_tflite_top": "dry",
+      "int8_tflite_conf": 0.7265625,
+      "int8_tflite_max_abs_diff": 0.006030246615409851,
+      "int8_tflite_agrees_with_keras": true
+    },
+    {
+      "image": "tb_garbage_dataset_cardboard_005513.jpg",
+      "keras_top": "dry",
+      "keras_conf": 0.7114800214767456,
+      "keras_probs": [
+        1.2272320418560412e-05,
+        0.7114800214767456,
+        0.09736276417970657,
+        0.19114486873149872
+      ],
+      "float_tflite_top": "dry",
+      "float_tflite_conf": 0.7114799618721008,
+      "float_tflite_max_abs_diff": 5.960464477539063e-08,
+      "int8_tflite_top": "dry",
+      "int8_tflite_conf": 0.71875,
+      "int8_tflite_max_abs_diff": 0.015363618731498718,
+      "int8_tflite_agrees_with_keras": true
+    },
+    {
+      "image": "tb_garbage_dataset_cardboard_005710.jpg",
+      "keras_top": "dry",
+      "keras_conf": 0.499030739068985,
+      "keras_probs": [
+        0.019338922575116158,
+        0.499030739068985,
+        0.30769988894462585,
+        0.17393040657043457
+      ],
+      "float_tflite_top": "dry",
+      "float_tflite_conf": 0.4990311563014984,
+      "float_tflite_max_abs_diff": 4.172325134277344e-07,
+      "int8_tflite_top": "dry",
+      "int8_tflite_conf": 0.52734375,
+      "int8_tflite_max_abs_diff": 0.028313010931015015,
+      "int8_tflite_agrees_with_keras": true
+    },
+    {
+      "image": "tb_garbage_dataset_cardboard_005778.jpg",
+      "keras_top": "metal",
+      "keras_conf": 0.4628506004810333,
+      "keras_probs": [
+        1.7144655430456623e-05,
+        0.19232024252414703,
+        0.4628506004810333,
+        0.34481194615364075
+      ],
+      "float_tflite_top": "metal",
+      "float_tflite_conf": 0.46285030245780945,
+      "float_tflite_max_abs_diff": 2.980232238769531e-07,
+      "int8_tflite_top": "metal",
+      "int8_tflite_conf": 0.4765625,
+      "int8_tflite_max_abs_diff": 0.016538992524147034,
+      "int8_tflite_agrees_with_keras": true
+    },
+    {
+      "image": "tb_garbage_dataset_cardboard_005843.jpg",
+      "keras_top": "dry",
+      "keras_conf": 0.863103985786438,
+      "keras_probs": [
+        8.20485638541868e-06,
+        0.863103985786438,
+        0.034986238926649094,
+        0.10190153121948242
+      ],
+      "float_tflite_top": "dry",
+      "float_tflite_conf": 0.8631042838096619,
+      "float_tflite_max_abs_diff": 2.980232238769531e-07,
+      "int8_tflite_top": "dry",
+      "int8_tflite_conf": 0.86328125,
+      "int8_tflite_max_abs_diff": 0.0003390312194824219,
+      "int8_tflite_agrees_with_keras": true
+    },
+    {
+      "image": "tb_garbage_dataset_cardboard_005885.jpg",
+      "keras_top": "dry",
+      "keras_conf": 0.6750420928001404,
+      "keras_probs": [
+        8.34461570775602e-06,
+        0.6750420928001404,
+        0.08667152374982834,
+        0.23827804625034332
+      ],
+      "float_tflite_top": "dry",
+      "float_tflite_conf": 0.6750426292419434,
+      "float_tflite_max_abs_diff": 5.364418029785156e-07,
+      "int8_tflite_top": "dry",
+      "int8_tflite_conf": 0.67578125,
+      "int8_tflite_max_abs_diff": 0.0007391571998596191,
+      "int8_tflite_agrees_with_keras": true
+    }
+  ],
+  "notes": [
+    "Camera + AI model must visually classify all 4 categories: wet, dry, metal, plastic.",
+    "Raindrop sensor is supporting wetness evidence only; do not use it as sole wet/dry decider.",
+    "Decision layer must combine AI prediction/confidence with sensor state/reliability via configurable rules.",
+    "On camera/sensor disagreement, use configurable rule or UNKNOWN; never silently force a class.",
+    "INT8 model uses full integer quantization (int8 input/output) for TFLite Micro.",
+    "Verify tensor arena size on the actual ESP32-S3 board before claiming deployment success."
+  ]
+}
