@@ -110,6 +110,13 @@ static void trigger_and_wait_for_count(WejMasterController& c, uint32_t& now, in
   tick_for(c, now, WEJ_MOTION_DEBOUNCE_MS + 25U, true);
   wait_for_result_count(c, now, target);
 }
+static void test_decision_route_class_assigns_as_wej_class() {
+  WejDecision decision{};
+  decision.route_class = WEJ_CLASS_WET;
+  WejClassification classification{};
+  classification.model_class = decision.route_class;
+  assert(classification.model_class == WEJ_CLASS_WET);
+}
 static void test_missing_servo_feedback_blocks_standby() {
   Fake fake; fake.confirm_positions=false; f=&fake;
   WejMasterOps ops=operations(); WejMasterController c{}; uint32_t now=0;
@@ -260,6 +267,7 @@ static void test_near_full_warning_does_not_request_rover() {
   assert(fake.movement_requests==0);
 }
 int main() {
+  test_decision_route_class_assigns_as_wej_class();
   test_missing_servo_feedback_blocks_standby();
   test_mapping_and_low_confidence();
   test_dry_class_is_not_routed_to_paper_other();

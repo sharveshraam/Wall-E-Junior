@@ -60,6 +60,23 @@ static bool write_rover_request_level(bool high) {
   return gpio_set_level((gpio_num_t)WEJ_GPIO_ROVER_MOVE_REQUEST, high ? 1 : 0) == ESP_OK;
 }
 
+static bool configure_motion_input(int pin) {
+  // Validate before forming the bit mask: unassigned (-1) GPIOs must never be
+  // shifted or passed to gpio_config. This keeps startup fail-closed without
+  // requiring a guessed pin assignment.
+  if (pin < 0 || pin >= GPIO_NUM_MAX) {
+    std::printf("[startup] RCWL GPIO unassigned or invalid; standby prohibited\n");
+    return false;
+  }
+  gpio_config_t trigger_cfg = {};
+  trigger_cfg.pin_bit_mask = 1ULL << static_cast<unsigned>(pin);
+  trigger_cfg.mode = GPIO_MODE_INPUT;
+  trigger_cfg.pull_up_en = GPIO_PULLUP_DISABLE;
+  trigger_cfg.pull_down_en = GPIO_PULLDOWN_DISABLE;
+  trigger_cfg.intr_type = GPIO_INTR_DISABLE;
+  return gpio_config(&trigger_cfg) == ESP_OK;
+}
+
 static bool request_rover_movement() {
 #if WEJ_ENABLE_ACTUATION && !WEJ_DEBUG_NO_ACTUATION
   const uint32_t now_ms = (uint32_t)(esp_timer_get_time() / 1000ULL);
@@ -105,13 +122,7 @@ static bool init_hardware() {
     std::printf("[startup] GPIO map incomplete or conflicting; standby prohibited\n");
     return false;
   }
-  gpio_config_t trigger_cfg = {};
-  trigger_cfg.pin_bit_mask = 1ULL << WEJ_GPIO_RCWL_INPUT;
-  trigger_cfg.mode = GPIO_MODE_INPUT;
-  trigger_cfg.pull_up_en = GPIO_PULLUP_DISABLE;
-  trigger_cfg.pull_down_en = GPIO_PULLDOWN_DISABLE;
-  trigger_cfg.intr_type = GPIO_INTR_DISABLE;
-  if (gpio_config(&trigger_cfg) != ESP_OK) return false;
+  if (!configure_motion_input(WEJ_GPIO_RCWL_INPUT)) return false;
 
   if (!wej_camera_init()) {
     std::printf("[startup] camera UART init failed: %s\n",
@@ -190,7 +201,7 @@ static WejClassification capture_and_classify() {
     std::printf("[decision] raindrop overrode moisture class %u -> %u\n",
                 (unsigned)inputs.predicted_class, (unsigned)decision.route_class);
   }
-  result.model_class = static_cast<uint8_t>(decision.route_class);
+  result.model_class = decision.route_class;
   return result;
 }
 static bool servo_write(WejServoAxis axis, uint8_t degrees) {
