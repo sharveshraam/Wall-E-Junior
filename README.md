@@ -1,94 +1,98 @@
-# Wall-E Junior — Edge AI Waste Classification
+# Wall-E Junior — project handoff
 
-Wall-E Junior is an autonomous waste-sorting robot project. This repository contains the **AI waste-classification subsystem** (laptop training pipeline + ESP32-S3 firmware architecture) built incrementally.
+Wall-E Junior is an edge-AI waste-sorting robot project. This repository contains training/deployment artifacts and firmware sources for three distinct roles: ESP32-S3 Master Brain, ESP32-CAM image sender, and a portable Arduino rover-request receiver adapter. **The software is not yet a physically integrated or operational robot.** Firmware targets have not been built with ESP-IDF or Arduino, GPIO/electrical mappings remain unverified, and the repository does not contain the rover's motor-control sketch/state machine.
 
-## Status (software foundation)
+## Architecture and responsibilities
 
-- ✅ 4-class laptop AI pipeline implemented (dataset, preprocess, train, eval, predict, export)
-- ✅ End-to-end smoke test executed in sandbox on **synthetic data** (train → eval → predict → float TFLite → INT8 TFLite → C array). *Synthetic results are not real accuracy.*
-- ✅ INT8 TFLite export verified (int8 in/out, quantized model inspected)
-- ✅ Existing ESP32 decision logic, camera packet framing, preprocessing, and conditional TFLite Micro wrapper retained
-- ✅ Master Brain state machine, trigger lockout/re-arm, servo sequence contract, low-confidence fail-closed behavior, and post-sort-only ultrasonic logic added + host-tested
-- ⚠️ ESP-IDF project not built here (`idf.py`/`IDF_PATH` unavailable); the 1.6-inch OLED panel backend is deliberately disabled until its controller/electrical details are verified
-- ⚠️ GPIOs and wiring are unverified; firmware fails closed and does not run demo inference or claim physical sorting
+| Board / subsystem | Responsibility | Current status |
+|---|---|---|
+| **ESP32-S3 Master Brain** (`ESP32_FIRMWARE/`) | Receives camera frames; validates/preprocesses RGB; runs local INT8 TFLite Micro inference and decision logic; handles RCWL-triggered sorting state machine; controls two servo axes when explicitly enabled; reads partition fill sensors after a sort; queues OLED status; emits a rover request. | Source and host-tested logic are present. GPIO map is incomplete, servo position feedback is absent, safe actuation defaults prohibit operation, and no ESP-IDF target build or board test has run. |
+| **ESP32-CAM** (`ESP32_CAM_FIRMWARE/`) | Captures a raw RGB565 frame and transfers it to the S3 over the shared framed UART protocol. It does not classify or control the rover. | Sender source and host protocol simulation exist. Camera sensor/pin profile and UART pins are unverified/unassigned; no target build or physical link test. |
+| **Arduino rover receiver** (`ARDUINO_ROVER/`) | Samples Arduino D7 and accepts a request on a rising edge, subject to movement-busy and LOW re-arm rules. | Portable adapter and host tests exist. There is no Arduino sketch or rover movement state machine in this repository; no motor commands are implemented here. |
+| **AI training** (`AI_TRAINING/`) | Trains/exports the four-class model (`wet`, `dry`, `metal`, `plastic`). | Pipeline and artifacts are present. Synthetic smoke-test metrics are not real-world accuracy. |
 
-## Waste classes (exactly 4)
+The shared camera protocol is in `CAMERA_LINK_PROTOCOL/`. Detailed implementation notes are in [`DOCUMENTATION/architecture.md`](DOCUMENTATION/architecture.md), [`DOCUMENTATION/hardware_requirements.md`](DOCUMENTATION/hardware_requirements.md), and each firmware directory's README.
 
-The camera + AI model must visually classify **all four**:
+## Current software workflow
 
-1. `wet`
-2. `dry`
-3. `metal`
-4. `plastic`
+1. The S3 state machine waits for a debounced RCWL-0516 motion edge, captures/classifies an item, and only routes valid, mapped decisions. Busy triggers are discarded. `dry` remains unmapped rather than being guessed as Paper/Other.
+2. After the servo sequence returns to rest and position confirmation succeeds, the S3 performs a **post-sort** ultrasonic sweep; this is not continuous background monitoring. Three configured HC-SR04 partition channels are represented. Unassigned channels are skipped and invalid measurements do not count.
+3. Any one valid channel reporting **three consecutive readings ≤1 cm** raises a latched `PARTITION_FULL` event. That same controller event requests the exact display text `Full` through the existing asynchronous display path and requests the existing GPIO40 rover pulse. Repeated requests are suppressed while the affected partition remains latched. A partition clears only after **three consecutive valid readings in 22–24 cm** (23 cm reference ±1 cm). HC-SR04 behavior at 1 cm has not been validated.
+4. The existing S3 signal adapter is active-HIGH for 250 ms, then LOW. The Arduino adapter accepts a rising edge once, ignores requests while moving, and re-arms after LOW and completion of movement. It must still be connected to a real rover state's start/busy signals.
 
-No other class is in the project taxonomy.
+The SSD1306 OLED backend is disabled by default because the nominal 1.6-inch panel's controller, resolution, address, and electrical limits are unverified. The display callback/queue path exists, but no physical `Full` output has been seen. GPIO40 is the only assigned S3 peripheral signal in the checked-in map; it remains subject to safe actuation gates.
 
-## Master Brain scope
+## Hardware inventory and assignment status
 
-- **RCWL-0516:** motion-edge trigger only; it is not an object-presence/removal detector. Busy cycles lock out and discard further triggers.
-- **ESP32-CAM + AI:** the existing model output order remains `wet`, `dry`, `metal`, `plastic`; failed capture/inference is a cycle failure, not a low-confidence fallback.
-- **Bins:** Wet/Organic, Dry/Plastic, Metal, Paper/Other. Model output `dry` is deliberately left unmapped to Paper/Other until the destination policy is confirmed; the current code fails closed for that high-confidence class.
-- **Ultrasonic:** four fill sensors are read only after servo return-to-rest. Existing inventory elsewhere records only three HC-SR04 units; the fourth must be confirmed/procured.
-- Raindrop, inductive, IR obstacle, and other experimental sensors are not inputs to this Master Brain workflow.
-- Physical movement is not verified by a PWM write. The controller requires position confirmation, but the specified MG90S servos have no feedback in this design, so it remains safely out of standby until confirmation hardware exists.
+Owner-recorded hardware: ESP32-S3-N16R8; separate ESP32-CAM plus ESP32-CAM-MB; 3 × HC-SR04; RCWL-0516 (verify final use); raindrop sensor; LJ12A3 NPN inductive sensor; Einstronic IR obstacle module; nominal 1.6-inch OLED; 4 × MG90S servos; L298N and 4 × BO motors; nominal 12 V NMC battery with current rating, cell configuration, capacity, BMS and wiring still to verify. See the hardware requirements document for power/electrical precautions.
 
-## Confirmed hardware
+| Interface | Current software assignment |
+|---|---|
+| S3 rover request | GPIO40 → Arduino D7; active HIGH; common ground and 3.3 V logic compatibility must be verified before connection. |
+| S3 pan/tilt servos, RCWL, camera UART, OLED I²C, and all three HC-SR04 TRIG/ECHO pairs | `-1` / unassigned in `ESP32_FIRMWARE/config/gpio_config.h`. No sensor or peripheral pin map is inferred. |
+| ESP32-CAM camera DVP profile | Candidate profile is centralized in `ESP32_CAM_FIRMWARE/main/config/camera_board_config.h`, marked unverified and must be checked against the actual board/sensor. Camera UART TX/RX remain `-1`. |
+| Arduino request input | D7 is centralized in `ARDUINO_ROVER/movement_request_receiver.h`; this is only an adapter pin, not a complete rover application. |
 
-- ESP32-S3-N16R8 (16 MB flash, 8 MB PSRAM) — main AI controller
-- ESP32-CAM (separate MCU) + ESP32-CAM-MB adapter, camera marking RHYX M21-45 (sensor identity **not verified**)
-- 12V lithium-ion NMC battery (nominal 12V confirmed; 4–4.5A rating meaning **unverified**; cell config/capacity/BMS unknown)
-- 4 × MG90S micro servos, L298N + 4 × BO motors
-- 3 × HC-SR04 ultrasonic sensors recorded in the existing inventory (Master Brain target requires 4; fourth unit unverified/missing)
-- 1 × Einstronic IR obstacle sensor module
-- 1 × raindrop sensor module (separate detection plate)
-- 1 × LJ12A3 NPN inductive proximity sensor
-- 1 × nominal 1.6-inch OLED module (controller/resolution/voltage unverified)
-- RCWL-0516 (previously documented; verify if in final build)
-- **No pins/wiring finalized.**
+The raindrop and inductive sensor paths remain uncalibrated/unavailable; the IR obstacle sensor is not part of the current Master Brain workflow. Four servos and four drive motors are in the reported inventory, but the current S3 application represents only pan/tilt sorting axes and has no rover motor-control implementation.
 
-## Quick start (Windows 11)
+## Safe defaults and integration boundary
 
-See [`AI_TRAINING/training_guide.md`](AI_TRAINING/training_guide.md) for full steps.
+- `WEJ_DEBUG_NO_ACTUATION=1` and `WEJ_ENABLE_ACTUATION=0` remain the defaults. Do not disable these to test wiring.
+- S3 startup configures GPIO40 LOW before other setup. Required pins remain unassigned, ultrasonic initialization requires at least one configured sensor, and servo position feedback returns unavailable; startup therefore fails closed rather than demonstrating fake operation.
+- OLED is optional and backend-disabled; camera UART is unassigned; motor/servo rails and sensor interfaces are not physically validated.
+- HC-SR04 ECHO is typically 5 V and must be level shifted to a safe S3 input. Never power servos or motors from MCU GPIO. Verify each sensor's output voltage and power distribution before wiring.
+- No ESP32-S3, ESP32-CAM, Arduino, OLED, sensor, servo, or motor physical test is claimed. The Arduino movement state machine and its nonblocking start/busy interface must be supplied by the rover firmware owner; do not invent motor commands.
 
-```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r AI_TRAINING/requirements.txt
+## Build and flash references
 
-# Smoke test (synthetic only)
-python AI_TRAINING/tools/make_sample_dataset.py --per-class 24
-python AI_TRAINING/dataset_loader.py --prepare
-python AI_TRAINING/train.py --model tiny_cnn --epochs 3 --fine-tune-epochs 0 --batch-size 8
-python AI_TRAINING/evaluate.py --model AI_TRAINING/models/best_model.keras
-python AI_TRAINING/export_model.py --model AI_TRAINING/models/best_model.keras
+These are the intended target commands after installing the pinned ESP-IDF 5.5.x toolchain and verifying the target board configuration. **They have not been executed successfully in this environment.** Do not flash or connect hardware until the checklist below is complete.
+
+```sh
+cd ESP32_FIRMWARE
+idf.py set-target esp32s3
+idf.py build
+idf.py -p <S3_PORT> flash monitor
 ```
 
-## Real training (when you have real photos)
-
-```powershell
-# put images in AI_TRAINING/dataset/raw/{wet,dry,metal,plastic}/
-python AI_TRAINING/dataset_loader.py --report-only
-python AI_TRAINING/dataset_loader.py --prepare
-python AI_TRAINING/train.py --model mobilenet_v1_0_25_96 --epochs 5 --fine-tune-epochs 10 --batch-size 16
-python AI_TRAINING/evaluate.py --model AI_TRAINING/models/best_model.keras
-python AI_TRAINING/export_model.py --model AI_TRAINING/models/best_model.keras
+```sh
+cd ESP32_CAM_FIRMWARE
+idf.py set-target esp32
+idf.py build
+idf.py -p <CAMERA_PORT> flash monitor
 ```
 
-## Repo layout
+The camera's actual sensor/driver and UART pins must be confirmed before the camera app can function. Arduino target build/flash instructions depend on the missing rover sketch: integrate the receiver adapter into that sketch first, then build/flash with the actual board package and project settings. Do not treat the portable host test as an Arduino-core build.
 
-```text
-AI_TRAINING/        # training pipeline + guides
-ESP32_FIRMWARE/     # ESP32-S3 firmware (real inference + protocol + decision logic)
-DEPLOYMENT/         # exported model artifacts / notes
-DOCUMENTATION/      # architecture and reference docs
+## Host tests
+
+From the repository root, the combined rover-request script runs the S3 pulse, portable Arduino receiver, and master-controller tests; the camera script runs protocol and simulated-link tests:
+
+```sh
+bash ESP32_FIRMWARE/tests/run_rover_request_host_tests.sh
+bash ESP32_FIRMWARE/tests/run_camera_host_tests.sh
 ```
 
-## Safety / honesty notes
+The Python training/data/preprocessing suite runs with the project dependencies installed:
 
-- Do not claim real-world accuracy from synthetic smoke tests.
-- Do not claim ESP32 on-device performance until measured on real board.
-- Do not connect NPN inductive sensor / raindrop AO to 3.3V GPIO without level/voltage verification.
-- HC-SR04 ECHO is typically 5V — level-shift/divide before ESP32-S3 GPIO. Verify Einstronic IR output voltage before GPIO.
-- 12V NMC battery is confirmed, but 4–4.5A rating meaning/capacity/BMS are unknown — do not assume safe continuous/peak current.
-- Never power servos/DC motors from ESP32 GPIO. Use separate regulated servo rail + common ground.
-- Keep `WEJ_DEBUG_NO_ACTUATION=1` and `WEJ_ENABLE_ACTUATION=0` until hardware is verified.
+```sh
+python -m pytest -q AI_TRAINING/tests
+```
+
+Other strict C++ host tests and preprocessing parity are documented in `ESP32_FIRMWARE/README.md`. Host tests validate software logic only, not target builds, GPIO electrical behavior, physical display output, sensor accuracy, or motor motion. The TFLite Micro known-image host test additionally requires the pinned external TFLM source archive; it is not standalone.
+
+## Hardware integration checklist — before enabling actuation
+
+1. **Identify exact boards:** record S3 carrier revision and pinout; identify the ESP32-CAM board and image sensor; confirm the Arduino board and its D7 voltage threshold. Do not use candidate GPIOs without schematic verification.
+2. **Close the rover firmware dependency:** locate/provide the existing nonblocking movement-state start function and real busy flag; integrate the receiver adapter into the actual sketch and build it for the exact Arduino board. Confirm repeated-HIGH, LOW re-arm, busy-motion, reset, and timeout behavior before motor tests.
+3. **Power/electrical review:** verify battery chemistry/range, BMS/current rating, fuse, regulators, motor/servo ratings, return paths, and common ground. Keep servo and motor power separate from MCU GPIO/logic supplies.
+4. **Assign and review pins:** fill only verified S3 GPIOs in `ESP32_FIRMWARE/config/gpio_config.h`; resolve conflicts and board-reserved pins. Confirm the GPIO40→D7 connection accepts S3 3.3 V HIGH and has a defined LOW/reset state.
+5. **Wire sensors safely:** verify HC-SR04 models and ECHO dividers/level shifters; record which physical partition each sensor watches and configure only connected pairs. Separately verify RCWL, raindrop and LJ12A3 interface levels. Do not count unconnected channels.
+6. **Identify/configure OLED:** confirm controller, resolution, I²C address, supply and logic levels; verify wiring, then select/configure a matching backend instead of assuming SSD1306 compatibility. Test the asynchronous `Full` and normal-status restore on the actual panel.
+7. **Bring up camera link:** verify camera sensor/driver and DVP pins; select safe UART pins on both boards, cross TX/RX and share ground at compatible 3.3 V logic. Build both IDF apps and run the protocol simulation before an instrumented board link test.
+8. **Build with safe gates:** install ESP-IDF 5.5.x and the pinned components; build S3 and camera apps. Build the integrated Arduino sketch using its exact board core. Keep actuation disabled.
+9. **Commission incrementally:** validate idle GPIO levels and pulse width with a logic analyzer; verify each sensor outside the 1 cm boundary before testing near 1 cm; verify OLED rendering; bench-test the receiver with motors disconnected; then test motion with wheels lifted and a current-limited/safe supply.
+10. **Enable only after review:** add the required servo position-feedback mechanism, verify mechanical stops/angles and emergency power cutoff, and only then have the owner explicitly review any actuation-gate change. Record measured results; do not infer success from a successful PWM or GPIO API call.
+
+## AI training quick start
+
+See [`AI_TRAINING/training_guide.md`](AI_TRAINING/training_guide.md). Training and exported-model outputs based on generated synthetic samples are smoke tests, not real-world accuracy measurements.

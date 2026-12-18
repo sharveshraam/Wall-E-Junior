@@ -6,7 +6,7 @@ The ESP32-S3 firmware has a C++/ESP-IDF project scaffold, Master Brain state mac
 
 Host verification: preprocessing parity passes within 2 LSB; the camera protocol and simulated frame transfer tests pass; classification policy, image-processing, Master Brain, ultrasonic-filter, and OLED safe-default tests pass. This run did not build or execute TFLM itself, and did not compare embedded C-array bytes against the `.tflite`; those checks remain pending. No ESP-IDF target build or physical-board validation is claimed.
 
-The exact ESP32-S3-N16R8 carrier pinout is unknown and all GPIO values remain `-1`. The ESP32-CAM sender project exists, but is not ESP-IDF-built or hardware-verified. The user-provided OLED is nominally 1.6 inches and its header is marked GND/VCC/SCL/SDA; controller, resolution, voltage, selected address, and GPIO wiring are unverified. The legacy SSD1306 command path is disabled and OLED failure is optional. Servo position feedback is unavailable; PWM acceptance is not proof of mechanical movement. Required core hardware remains fail-closed at startup.
+The exact ESP32-S3-N16R8 carrier pinout is unknown. GPIO40 is the owner-specified rover-request output; all other S3 peripheral GPIOs, including the three ultrasonic TRIG/ECHO pairs, remain `-1`. The ESP32-CAM sender project exists, but is not ESP-IDF-built or hardware-verified; its candidate DVP profile is explicitly unverified and its UART pins remain `-1`. The user-provided OLED is nominally 1.6 inches and its header is marked GND/VCC/SCL/SDA; controller, resolution, voltage, selected address, and GPIO wiring are unverified. The legacy SSD1306 command path is disabled and OLED failure is optional. Servo position feedback is unavailable; PWM acceptance is not proof of mechanical movement. Required core hardware remains fail-closed at startup.
 
 ## Runtime state machine
 
@@ -50,7 +50,11 @@ Delays in `config/master_config.h` are configurable settling values, not calibra
 
 ## GPIO and electrical plan
 
-`config/gpio_config.h` centralizes required pins, currently `-1`. The repository identifies the ESP32-S3 module but not the exact breakout schematic, so no GPIO map is guessed. Resolve pins against the exact board, including strapping, native USB, UART, flash/PSRAM, PWM/LEDC, I2C, and exposed headers. The firmware defines four fill-sensor interfaces; the recorded inventory previously listed three HC-SR04 sensors, so confirm/procure the fourth. Typical HC-SR04 Echo is 5 V and must be level-shifted/divided to <=3.3 V. Servo power needs a separate appropriately rated supply and common ground. No wiring has been verified.
+`ESP32_FIRMWARE/config/gpio_config.h` centralizes S3 peripheral pins. GPIO40 is the owner-specified rover-request output; pan/tilt servos, RCWL, camera UART, OLED and all three HC-SR04 TRIG/ECHO pairs remain `-1` pending the exact carrier schematic. No other S3 pin map is guessed. Resolve pins against the exact board, including strapping, native USB, UART, flash/PSRAM, PWM/LEDC, I2C, and exposed headers. The three HC-SR04 units are in the recorded inventory; only channels with configured, connected pairs and valid readings count. Typical HC-SR04 Echo is 5 V and must be level-shifted/divided to <=3.3 V. Servo power needs a separate appropriately rated supply and common ground. No wiring has been verified.
+
+## Partition-full notification and rover request
+
+Fill sensing is performed in the existing post-sort sweep only; the sensors are not continuously monitored. Any one configured channel with three consecutive valid readings <=1 cm raises the shared latched `PARTITION_FULL` event. The event sends exactly `Full` via the display callback and requests the GPIO40 active-HIGH 250 ms pulse through the existing safe-gated adapter. The OLED backend is disabled pending panel/electrical verification, so callback state is host-tested but physical rendering is not. The event stays latched to prevent duplicate requests until every partition in that event has three consecutive valid samples within 22–24 cm. The Arduino D7 code is a portable edge/re-arm adapter only; the repository has no Arduino movement state machine to invoke. GPIO40 starts LOW and movement actuation is disabled by the checked-in build flags.
 
 ## Camera transport
 

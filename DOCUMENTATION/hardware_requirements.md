@@ -58,9 +58,9 @@ The SSD1306-specific legacy command backend is disabled. The OLED is optional an
 
 ## Pin / wiring status
 
-**No physical pin assignments are finalized in this repo.**
+**No peripheral wiring is physically verified.** The owner-specified S3 rover-request output is GPIO40 and the Arduino receiver adapter is D7; all other S3 peripheral pins, including sensors, servos, RCWL, camera UART and OLED, remain unassigned (`-1`). The ESP32-CAM DVP profile is only a marked-unverified candidate and its UART pins remain unassigned.
 
-Do not finalize pin assignments or power wiring until actual board variants and electrical specifications are verified.
+Do not wire GPIO40→D7 or finalize other pins/power until actual board variants, logic thresholds, and electrical specifications are verified.
 
 ## Electrical / power-system investigation (planning — NOT validated)
 

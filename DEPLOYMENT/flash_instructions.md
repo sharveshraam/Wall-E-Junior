@@ -1,35 +1,45 @@
-# ESP32-S3 deployment status and bring-up
+# Firmware deployment status and bring-up
 
-The firmware project now has an ESP-IDF CMake entry point and contains the trained INT8 model plus host-verified local TFLM inference, but it is **not deployment-ready**. `idf.py` is unavailable here, GPIOs are intentionally unassigned, the matching ESP32-CAM sender is absent, and servo position feedback is unavailable. The app intentionally fails closed rather than running demo inference or claiming physical motion. See [`DOCUMENTATION/AI_MODEL_INTEGRATION_STATUS.md`](../DOCUMENTATION/AI_MODEL_INTEGRATION_STATUS.md) for validation boundaries and remaining blockers.
+The repository contains three complementary software areas: ESP32-S3 Master Brain (`ESP32_FIRMWARE/`), ESP32-CAM frame sender (`ESP32_CAM_FIRMWARE/`), and a portable Arduino D7 movement-request receiver adapter (`ARDUINO_ROVER/`). The S3 owns local AI/classification, its sorting state machine, post-sort partition fill checks, OLED callback, and the gated rover-request output. The camera sends raw frames over the shared UART protocol; it does not classify or command motors. The Arduino directory does not contain a rover sketch or movement state machine.
 
-## Required before building/flashing
+**Not deployment-ready:** ESP-IDF and Arduino target builds have not been completed in this environment; no physical board behavior is validated. GPIO40 is the owner-specified S3 movement-request output, while the other S3 peripheral pins remain unassigned (`-1`). Camera DVP GPIO values are only an explicitly unverified candidate profile, and both camera UART pins are unassigned. OLED backend remains disabled, HC-SR04 sensor GPIO pairs are unassigned, and servo-position feedback is unavailable. The checked-in actuation defaults remain safe (`WEJ_DEBUG_NO_ACTUATION=1`, `WEJ_ENABLE_ACTUATION=0`).
 
-1. Install/select the ESP-IDF version and add `idf.py`/`IDF_PATH`. The repository does not specify a verified version.
-2. Confirm the exact ESP32-S3-N16R8 carrier board, schematic, flash/PSRAM configuration, and GPIOs. All pin values in `ESP32_FIRMWARE/config/gpio_config.h` remain `-1`.
-3. Add/verify the ESP-IDF TFLite Micro component and the genuine exported INT8 model artifact plus labels/metadata. The AI pipeline and class ordering were intentionally not modified. Do not substitute generated/sample model data.
-4. Implement the ESP32-CAM side and S3 UART driver using the existing framing in `main/camera_protocol.*`; add response sequence checks, bounded image reassembly, ACK/NACK and timeouts.
-5. Identify the 1.6-inch OLED controller, resolution, voltage/logic limits and selected address; enable only a matching panel backend after verification.
-6. Resolve the requested four-bin ultrasonic count against the existing inventory's three HC-SR04 units; add the fourth sensor and implement timed sampling.
-7. Provide servo position/movement confirmation. The included LEDC adapter can issue PWM but has no shaft feedback and the state machine will not enter standby/report success without confirmation.
-8. Verify separate servo supply, common ground, HC-SR04 Echo level shifting, camera UART levels, RCWL level, and OLED voltage. These are not physically validated.
-9. Keep high-confidence `dry` fail-closed unless the product owner explicitly approves a dataset- and destination-validated mapping; current code does not route it to Paper/Other.
+## Ultrasonic full-event behavior
 
-## Build commands (once ESP-IDF is installed)
+The three HC-SR04 partition channels are sampled only in the post-sort sweep, not continuously. Unassigned channels and invalid samples do not count. Any one configured channel reporting three consecutive valid readings <=1 cm raises the latched `PARTITION_FULL` event. That same event requests exactly `Full` through the asynchronous display callback and calls the GPIO40 pulse adapter. If the safe build gates are explicitly enabled after owner review, the output is active HIGH for 250 ms and returns LOW. Further requests are suppressed while the event remains latched; re-arm requires three consecutive valid readings in 22–24 cm for every partition latched in that event. No reliable 1 cm physical HC-SR04 performance or OLED output is claimed.
 
-From an ESP-IDF command prompt:
+The Arduino receiver accepts one rising edge, ignores requests while its real movement-busy input is true, and rearms only after observing LOW and movement completion. It is an adapter only: connect it to a supplied real rover controller; do not add guessed motor commands.
+
+## Target build and flash commands
+
+The toolchains were unavailable during the final audit (`idf.py`, `arduino-cli`, and PlatformIO are not installed). Install the documented versions and dependencies before attempting the following. Hardware configuration must be verified before any flash/connection:
 
 ```sh
-idf.py -C ESP32_FIRMWARE set-target esp32s3
-idf.py -C ESP32_FIRMWARE build
+cd ESP32_FIRMWARE
+idf.py set-target esp32s3
+idf.py build
+idf.py -p <S3_PORT> flash monitor
 ```
 
-No build result is claimed until that command is run with the project's actual ESP-IDF and dependencies. The target wrapper may require the TFLite Micro component dependency to be added once its verified version is selected.
+```sh
+cd ESP32_CAM_FIRMWARE
+idf.py set-target esp32
+idf.py build
+idf.py -p <CAMERA_PORT> flash monitor
+```
 
-## Current safeguards
+The Arduino target cannot be built from this repository alone: first integrate `ARDUINO_ROVER/movement_request_receiver.*` into the actual rover sketch, connect its accepted-edge result and busy state to the real movement state machine, then build and flash with that board's installed Arduino core. The portable C++ host test is not an Arduino-core build.
 
-- `WEJ_DEBUG_NO_ACTUATION=1` and `WEJ_ENABLE_ACTUATION=0` remain safe defaults.
-- GPIOs are unassigned.
-- Firmware has no fake probabilities, fake camera capture, or fabricated fill values.
-- Missing classification hardware/model keeps the unit out of standby.
-- Servo movement is only considered complete after explicit position confirmation; the current adapter does not provide it.
-- Do not claim physical sorting, camera, AI, display, fill monitoring, or board validation until measured on the assembled system.
+## Pre-deployment checklist
+
+1. Confirm exact revisions/schematics for the ESP32-S3 carrier, ESP32-CAM/sensor, and Arduino board. Verify all candidate pins and conflicts; configure only verified assignments.
+2. Obtain the real Arduino rover sketch/state machine and identify its nonblocking start entry point and busy flag; integrate the receiver adapter without duplicating motor logic.
+3. Verify battery/BMS, fusing, current ratings, DC motor and servo supplies, regulator margins, common ground, and emergency disconnect. Keep actuation gates unchanged during wiring checks.
+4. Verify GPIO40→D7 voltage compatibility, input LOW behavior at reset, and common ground. Measure active-HIGH pulse duration and LOW return with an instrument before connecting powered motors.
+5. Connect only configured HC-SR04s after confirming Echo level shifting to <=3.3 V; map each sensor to a partition and test range/repeatability (especially near 1 cm) with the mechanism safe.
+6. Identify the OLED controller, resolution, voltage, logic, address, and interface; configure a matching display backend and test `Full` plus restore behavior.
+7. Identify the ESP32-CAM sensor and confirm DVP mapping. Assign safe crossed 3.3 V UART pins on both boards; then build both ESP-IDF apps and test link before inference integration.
+8. Add/verify servo-position feedback and mechanical limits. Keep motors disconnected or wheels lifted for initial tests; use current-limited supplies and record measured behavior.
+9. Only after all checks pass, have the project owner review any explicit actuation-gate change. A successful compile or API return is not proof of physical operation.
+
+For the complete architecture and test commands, see the root [`README.md`](../README.md), [`ESP32_FIRMWARE/README.md`](../ESP32_FIRMWARE/README.md), and [`DOCUMENTATION/hardware_requirements.md`](../DOCUMENTATION/hardware_requirements.md).

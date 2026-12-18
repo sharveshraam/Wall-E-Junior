@@ -41,9 +41,10 @@ TFLM=/tmp/wej-tflm-1.4.4 OUT=/tmp/wej_model_infer \
 ## Hardware/build limitations (not completed)
 
 - `idf.py` is not installed/available in this environment. ESP-IDF compilation, link, flashing, and on-device TFLM inference were not run.
-- The repository identifies an ESP32-S3-N16R8 module but not the exact carrier/breakout pinout. GPIO assignments remain `-1`; startup intentionally refuses to enter standby.
-- The S3 UART receiver, protocol framing, bounded reassembly, timeouts, and ACK/NACK are implemented, but matching ESP32-CAM sender firmware and end-to-end interoperability are absent/unverified.
-- An optional OLED UI hook and three HC-SR04-style partition pulse-measurement interfaces are present. The OLED is now identified only as nominally 1.6 inches; its controller, resolution, voltage/logic limits, selected address and pins remain unverified, so the legacy SSD1306 backend is disabled. Sensor models, wiring and electrical level shifting also remain unverified.
-- No hardware inference latency, memory behavior, OLED output, ultrasonic reads, UART exchange, servo movement, or sorting cycle has been observed.
+- The repository identifies an ESP32-S3-N16R8 module but not the exact carrier/breakout pinout. GPIO40 is reserved for the owner-specified rover-request output; all other S3 peripheral GPIOs remain `-1`. Required-pin and servo-feedback interlocks intentionally prevent standby.
+- The S3 UART receiver and matching ESP32-CAM sender source are both present, along with protocol framing, bounded reassembly, timeouts, and ACK/NACK. Neither target has been built in this environment, and end-to-end UART/camera interoperability remains unverified.
+- An optional OLED UI hook and three HC-SR04-style partition interfaces are present. The nominal 1.6-inch OLED controller, resolution, voltage/logic limits, address and wiring remain unverified, so the legacy SSD1306 backend is disabled. The three sensor pin pairs remain unassigned; sensor wiring, Echo level shifting, and reliable operation at 1 cm are unverified.
+- Rover request output uses GPIO40 active-HIGH for 250 ms then LOW, but the checked-in safe defaults suppress actuation. The Arduino D7 receiver is only a tested adapter; no rover motor state machine/sketch exists in this repository.
+- No physical inference, OLED output, ultrasonic read, UART exchange, servo movement, or sorting cycle has been observed.
 
 See `ESP32_FIRMWARE/README.md` and `ESP32_FIRMWARE/reports/INTEGRATION_REPORT.md` for implementation and validation details. Their hardware/build claims remain limited to host evidence above.

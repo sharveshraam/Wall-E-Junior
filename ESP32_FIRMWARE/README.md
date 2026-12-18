@@ -1,6 +1,6 @@
 # ESP32-S3 Master Brain firmware
 
-This directory contains the state-machine-based Master Brain, a local TFLite Micro model path, an S3-side UART camera receiver, an optional OLED abstraction (panel backend intentionally disabled until the 1.6-inch module is identified), and up to three HC-SR04 partition-sensor interfaces. **It is not ready to operate hardware**: GPIOs remain intentionally unassigned, the exact OLED module and sensor wiring are not confirmed, camera sender interoperability is unverified, and servo position feedback is unavailable. The ESP-IDF app fails closed at startup while required configuration is incomplete; it does not run demo predictions or fake sorting.
+This directory contains the state-machine-based ESP32-S3 Master Brain, local TFLite Micro inference, a UART camera receiver, an optional OLED abstraction (panel backend disabled until the 1.6-inch module is identified), and three HC-SR04 partition-sensor interfaces. **It is not ready to operate hardware**: GPIO40 is reserved for the owner-specified rover request, but other S3 pins remain unassigned; OLED and sensor wiring are unverified; camera sender interoperability is untested; and servo position feedback is unavailable. The ESP-IDF app fails closed while required configuration is incomplete; it does not run demo predictions or fake sorting.
 
 ## Repository inspection findings
 
@@ -19,7 +19,7 @@ idf.py build
 idf.py -p <S3_PORT> flash monitor
 ```
 
-These are reference commands only. Do not connect/flash/operate until board pinout, power, sensor electrical levels, and camera UART are verified. Current GPIO configuration intentionally remains `-1`; required startup interlocks therefore prevent operation, and servo actuation remains disabled.
+These are reference commands only. Do not connect/flash/operate until board pinout, power, sensor electrical levels, camera UART, and all interlocks are verified. GPIO40 is reserved for the gated rover-request output; the other S3 peripheral pins remain `-1`. Required-pin and servo-feedback interlocks therefore prevent operation, and servo actuation remains disabled.
 
 ## Application architecture
 
@@ -49,7 +49,7 @@ Movement order is pan → pan settle → tilt → release hold → tilt rest →
 
 ## Rover movement request signal
 
-`config/gpio_config.h` defines the owner-specified `WEJ_GPIO_ROVER_MOVE_REQUEST` as GPIO40. The S3 configures it as output and writes LOW during hardware startup. A confirmed full channel above causes a nonblocking, active-HIGH 250 ms pulse, then the regular loop drives it LOW. The signal request is gated by the existing `WEJ_ENABLE_ACTUATION && !WEJ_DEBUG_NO_ACTUATION` settings; current defaults keep the output LOW and suppress physical rover movement. Do not change those safe defaults for a GPIO test. Wire GPIO40 to Arduino D7 and common ground only after checking the Arduino input accepts the S3's 3.3 V HIGH. The firmware now models the three confirmed HC-SR04 partitions, but their GPIO wiring and physical mapping remain unverified; no target/hardware reading is available.
+`config/gpio_config.h` defines the owner-specified `WEJ_GPIO_ROVER_MOVE_REQUEST` as GPIO40. The S3 configures it as output and writes LOW during hardware startup. When the existing `WEJ_ENABLE_ACTUATION && !WEJ_DEBUG_NO_ACTUATION` gates permit it, the event starts a nonblocking active-HIGH 250 ms pulse, then the regular loop drives the output LOW. Current defaults suppress the physical request and leave the output LOW. Do not change those safe defaults for a GPIO test. Wire GPIO40 to Arduino D7 and common ground only after checking the Arduino input accepts the S3's 3.3 V HIGH. The firmware now models the three confirmed HC-SR04 partitions, but their GPIO wiring and physical mapping remain unverified; no target/hardware reading is available.
 
 ## GPIO and electrical safety
 
@@ -58,6 +58,20 @@ All peripheral GPIOs other than the user-assigned rover request output GPIO40 re
 ## UART camera protocol integration status
 
 The shared framing uses sync `AA 55`, protocol version, type, 16-bit sequence, payload length, flags, XOR header check, payload, and CRC-16/CCITT-FALSE. The S3 receiver sends `CAPTURE_REQ`; it expects `FRAME_META` followed by indexed `FRAME_CHUNK` packets and returns per-chunk ACK/NACK. After all chunks, it verifies whole-frame CRC and requires `FRAME_DONE` → `FRAME_DONE_ACK` → `FRAME_COMMIT` before returning the frame to classification. The transaction sequence must match the request; invalid metadata, size, format, ordering, checksum, and timeouts fail capture without classification. The receiver accepts RGB565 and RGB888, max 524x524, and chunks up to 1020 bytes. The companion sender is in `../ESP32_CAM_FIRMWARE/`; however neither project has been built with ESP-IDF here, and no UART/camera hardware interoperability test has been performed. AI preprocessing/inference remains local to the S3. See the camera project's README for unverified board/pin assumptions and bring-up steps.
+
+## Bring-up checklist and external dependencies
+
+Before enabling any hardware:
+
+1. Verify the exact S3 carrier schematic and assign only safe, conflict-free pins in `config/gpio_config.h`; document physical sensor-to-partition mapping.
+2. Verify HC-SR04 supply and Echo level-shifting to <=3.3 V. Confirm distance performance and noise at the 1 cm threshold; do not infer practical accuracy from host tests.
+3. Verify OLED controller, resolution, supply/logic levels, I2C address, and SCL/SDA pins before selecting a backend. Confirm actual `Full` rendering and normal-status restoration.
+4. Identify the ESP32-CAM sensor and DVP map; verify its board profile and cross-connected 3.3 V UART pins against the S3 before enabling its link.
+5. Provide the missing Arduino rover sketch/state machine. Wire GPIO40 to D7 only after verifying the input threshold, common ground, and LOW/reset state; connect the adapter's return value to the existing movement-start function and its real busy flag. The repository has no motor commands or Arduino target project.
+6. Verify power rails, fusing, motor/servo supply, common ground, linkage and servo feedback. Keep all actuation defaults unchanged during initial board tests.
+7. Install the pinned ESP-IDF 5.5.x and dependencies, then build S3 and camera projects; build the actual integrated Arduino sketch using its board core. Perform staged, instrumented hardware tests before enabling actuation.
+
+The S3-to-Arduino contract is active-HIGH GPIO40 for 250 ms followed by LOW. The adapter accepts one rising edge per pulse, ignores while moving, and re-arms only after LOW plus movement completion. This is not a movement controller.
 
 ## Host validation
 
