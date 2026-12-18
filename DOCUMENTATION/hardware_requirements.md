@@ -38,9 +38,9 @@
 - 1 × **Raindrop sensor module** (common type, separate detection plate + comparator board) — https://ai.thestempedia.com/example/introduction-to-raindrop-sensor/
 - 1 × **Inductive proximity sensor, LJ12A3... NPN** (exact variant/datasheet pending)
 - 1 × **RCWL-0516** microwave motion sensor (retained from previous project spec; verify if still in final build)
-- 1 × **DST-013 OLED display**
+- 1 × **1.6-inch I2C OLED module** — 4-pin header `GND/VCC/SCL/SDA`, `ADD_SELECT` 0x78/0x7A (7-bit 0x3C/0x3D). Controller and resolution **not established**; see [`oled_display.md`](oled_display.md). This supersedes the earlier 1.3-inch DST-013 record.
 
-> Note: previous draft listed 4 HC-SR04, 4 IR sensors, 6 MG905 servos, and a generic 1.3" OLED. Updated to the confirmed list above. Inductive sensor and RCWL-0516 retained as previously documented.
+> Note: previous drafts listed 4 HC-SR04, 4 IR sensors, 6 MG905 servos, a generic 1.3" OLED and later a "DST-013" OLED. The display is now the 1.6-inch I2C module above (owner photos, 2026-12-18); the 1.3-inch DST-013 record is obsolete. Inductive sensor and RCWL-0516 retained as previously documented.
 
 ## Pin / wiring status
 
@@ -63,7 +63,7 @@ Do not finalize pin assignments or power wiring until actual board variants and 
 | Raindrop module | 3.3V preferred for ESP32 ADC compatibility | If powered at 5V, AO/DO may exceed 3.3V — unsafe for ESP32-S3. |
 | IR obstacle sensor (Einstronic) | Verify module voltage (many 3.3–5V) | Verify output voltage before GPIO connection. |
 | Inductive LJ12A3 NPN | Typically 6–36V sensor supply | NPN open-collector output is NOT GPIO-safe by default; needs proper interface. |
-| DST-013 OLED | Verify supply/interface voltage (3.3V/5V variant pending) | Confirm I2C/SPI level compatibility. |
+| 1.6-inch I2C OLED | I2C confirmed (4-pin GND/VCC/SCL/SDA); supply 3.3 V recommended | Controller/resolution unconfirmed; VCC tolerance, pull-ups and logic level not measured. Feed VCC from 3.3 V and do not pull SDA/SCL to 5 V. |
 | RCWL-0516 | Typically 4–28V supply, 3.3V logic output (module-dependent) | Verify actual module before wiring. |
 
 ### Recommended power architecture (to validate)
@@ -105,6 +105,6 @@ Do not finalize pin assignments or power wiring until actual board variants and 
 7. Confirm Einstronic IR output voltage and wiring
 8. Confirm raindrop module variant and calibrate (dry/wet/unknown/fault)
 9. Confirm LJ12A3 datasheet and safe GPIO interface
-10. Confirm DST-013 OLED voltage/interface
+10. Confirm OLED controller + resolution (set `WEJ_OLED_PANEL_PROFILE`), supply voltage, pull-ups, and assign its two GPIOs
 11. Confirm motor voltage rating and L298N wiring
 12. Measure real power draw before untethered operation

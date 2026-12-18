@@ -56,9 +56,11 @@ typedef struct {
 } WejClassification;
 
 typedef struct {
-  // Must initialize display, camera UART, AI/model, servo outputs, RCWL input,
-  // and all four ultrasonic interfaces. Return false unless all required
-  // components are operational and configuration is valid.
+  // Must attempt display init, and must initialize the camera UART, AI/model,
+  // servo outputs, RCWL input and all four ultrasonic interfaces. Return false
+  // unless all REQUIRED components are operational and configuration is valid.
+  // The display is optional: a dead OLED is reported but never blocks the
+  // robot (the OLED UI itself renders "NOT CONNECTED" / "NOT CONFIGURED").
   bool (*initialize_required_hardware)(void);
   bool (*read_motion_active)(bool* active);
   // Capture and classify must distinguish communication/capture/image/inference
@@ -73,6 +75,9 @@ typedef struct {
   // Called only after both servos returned to rest. Each failed sensor must be
   // represented as WEJ_FILL_UNAVAILABLE; false means the sweep itself failed.
   bool (*read_all_fill_levels)(WejFillReading readings[4]);
+  // Event sink for the most recent status text. The OLED UI owns panel writes,
+  // so implementations record/log this rather than drawing directly; the
+  // display is never allowed to block or fail a cycle.
   void (*display)(const char* line1, const char* line2);
   void (*log)(const char* message);
   void (*cycle_result)(bool success, WejDestination destination, float confidence);
@@ -90,12 +95,45 @@ typedef struct {
   bool servo_recovery_needed;
   bool cycle_result_reported;
   WejFillReading fill[4];
+
+  // Telemetry for the display/UI layer. Read-only for observers: it reflects
+  // what actually happened, never a predicted or fabricated value.
+  WejClass model_class;                      // last raw model class
+  WejClassificationStatus classification_status;
+  bool classification_valid;                 // a usable AI result exists
+  bool fill_sweep_done;                      // post-sort sweep completed
+  uint16_t cycles_started;
+  uint16_t cycles_completed;
+  uint16_t cycles_failed;
+  const char* last_error;                    // static string or NULL
+  uint32_t last_error_at_ms;
 } WejMasterController;
+
+// Snapshot consumed by the OLED UI task. Pure copy; no side effects.
+typedef struct {
+  WejMasterState state;
+  bool initialized;
+  WejClass model_class;
+  float confidence;
+  WejClassificationStatus classification_status;
+  bool classification_valid;
+  WejDestination destination;
+  bool low_confidence_fallback;
+  WejFillReading fill[4];
+  bool fill_sweep_done;
+  uint16_t cycles_started;
+  uint16_t cycles_completed;
+  uint16_t cycles_failed;
+  const char* last_error;
+  uint32_t last_error_at_ms;
+} WejMasterTelemetry;
 
 void wej_master_start(WejMasterController* controller, const WejMasterOps* ops, uint32_t now_ms);
 // Run once per application loop. Never queues motion while the state is busy.
 void wej_master_tick(WejMasterController* controller, uint32_t now_ms);
 WejMasterState wej_master_state(const WejMasterController* controller);
+void wej_master_telemetry(const WejMasterController* controller,
+                          WejMasterTelemetry* out);
 const char* wej_master_state_name(WejMasterState state);
 WejDestination wej_destination_for_class(WejClass model_class);
 const char* wej_destination_name(WejDestination destination);

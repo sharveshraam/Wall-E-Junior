@@ -66,3 +66,32 @@ python -c "import tensorflow as tf; print(tf.config.list_physical_devices('GPU')
 - keep electronics dry
 - use 3.3V supply for ADC safety
 - treat sensor as plate-wetness evidence only
+
+### OLED shows nothing
+Check the serial log first; the display reports its own state:
+- `DISP: NOT CFG` / `panel status: NOT CONFIGURED` — `WEJ_GPIO_OLED_SDA` and
+  `WEJ_GPIO_OLED_SCL` are still `-1`, or `WEJ_OLED_PANEL_PROFILE` is
+  `WEJ_OLED_PROFILE_UNCONFIRMED`. Set the pins in
+  `ESP32_FIRMWARE/config/gpio_config.h` after validating them against your board.
+- `panel status: NOT CONNECTED` — no I2C ACK at 0x3C or 0x3D. Check GND, VCC
+  (3.3 V), that SDA/SCL are not swapped, and whether the `ADD_SELECT` link sits
+  on 0x78 or 0x7A.
+- `panel status: BUS ERROR` — the I2C peripheral could not be configured on the
+  chosen pins (invalid GPIO number or a pin owned by another peripheral).
+- `panel status: DISCONNECTED` — the panel stopped acknowledging mid-run;
+  wiring/power is intermittent. The robot keeps running and re-init is retried
+  every 10 s.
+
+### OLED image is shifted or garbled
+Wrong panel profile. A 2-column horizontal shift means an SH1106 panel is being
+driven with the SSD1306 profile: set
+`WEJ_OLED_PANEL_PROFILE WEJ_OLED_PROFILE_SH1106_128X64`. Only the top half of
+the screen in use means a 128x128 panel (SH1107 profile). If it stays dark or
+shows noise on any profile, the controller may be an SSD1327 greyscale part,
+which this 1-bit driver does not support — confirm the panel model first. See
+[`oled_display.md`](oled_display.md).
+
+### Not all rows appear
+The layout is 8 rows x 21 columns for a 64 px panel. If fewer rows appear, the
+configured profile's height is wrong (or the panel is a 128x128 part using the
+128x64 profile). Confirm the resolution, then set the matching profile.

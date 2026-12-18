@@ -11,8 +11,16 @@
 #define WEJ_GPIO_RCWL_INPUT      (-1)
 #define WEJ_GPIO_CAMERA_UART_TX  (-1)
 #define WEJ_GPIO_CAMERA_UART_RX  (-1)
+// The two OLED pins may be overridden at build time once verified (the host
+// tests do this with -DWEJ_GPIO_OLED_SDA=8, or edit the values below).
+// They are NOT part of the required-pin set: an unassigned display must never
+// block the Master Brain.
+#ifndef WEJ_GPIO_OLED_SDA
 #define WEJ_GPIO_OLED_SDA        (-1)
+#endif
+#ifndef WEJ_GPIO_OLED_SCL
 #define WEJ_GPIO_OLED_SCL        (-1)
+#endif
 
 #define WEJ_GPIO_BIN_WET_TRIG    (-1)
 #define WEJ_GPIO_BIN_WET_ECHO    (-1)

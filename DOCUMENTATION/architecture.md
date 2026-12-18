@@ -2,11 +2,11 @@
 
 ## Scope and verification boundary
 
-The ESP32-S3 firmware has a C++/ESP-IDF project scaffold, Master Brain state machine, embedded INT8 TFLite Micro inference, RGB image preprocessing, S3-side UART camera receiver, SSD1306-compatible OLED driver, and four HC-SR04-style ultrasonic interfaces. The source branch containing the model was read and its files were selectively copied; that source branch was not modified.
+The ESP32-S3 firmware has a C++/ESP-IDF project scaffold, Master Brain state machine, embedded INT8 TFLite Micro inference, RGB image preprocessing, S3-side UART camera receiver, a 1.6-inch I2C OLED subsystem (driver + screens + UI task) integrated with the state machine, and four HC-SR04-style ultrasonic interfaces. The source branch containing the model was read and its files were selectively copied; that source branch was not modified.
 
 Host verification in the assigned branch: C-array bytes equal the 307,200-byte `.tflite`; preprocessing parity passed within 2 LSB; a real TFLM v1.4.4 host build initialized the model and ran both the known INT8 input and the full RGB888→preprocess→classifier→TFLM path. Host tensor-arena usage was 105,504 / 786,432 bytes. Protocol, classification, image-processing, Master Brain, and ultrasonic filter host tests pass. This is **not** an ESP-IDF build or physical-board validation.
 
-The exact ESP32-S3-N16R8 carrier pinout is unknown and all GPIO values remain `-1`. The matching ESP32-CAM sender firmware is absent. OLED module/address and sensor wiring have not been checked on hardware. Servo position feedback is unavailable; PWM acceptance is not proof of mechanical movement. The app therefore fails closed at startup.
+The exact ESP32-S3-N16R8 carrier pinout is unknown and all GPIO values remain `-1`. The matching ESP32-CAM sender firmware is absent. The OLED interface (4-pin I2C, 0x3C/0x3D) is confirmed from owner photos, but its controller/resolution are not, its two GPIOs are unassigned, and it has not been tested on hardware; sensor wiring has not been checked either. Servo position feedback is unavailable; PWM acceptance is not proof of mechanical movement. The app therefore fails closed at startup.
 
 ## Runtime state machine
 
@@ -59,3 +59,21 @@ The S3-side UART1 receiver uses `camera_protocol.*`: `AA 55` framing, version/ty
 ## Build and tests
 
 ESP-IDF CMake configuration and the `espressif/esp-tflite-micro` dependency are present. `idf.py` is not available here, so no ESP-IDF build is claimed. Host software tests and TFLM model validation are documented in `ESP32_FIRMWARE/README.md`; they are not physical-hardware or mechanism tests.
+
+## OLED display subsystem
+
+`main/oled_display.*` is a profile-driven 1-bit monochrome I2C driver
+(SSD1306 128x64, SH1106 128x64, SH1107 128x128; selected in
+`config/display_config.h`). It owns a GDDRAM image, a 5x7 font, and per-page
+dirty bits, so an unchanged screen costs no bus traffic.
+
+`main/oled_ui.*` renders five screens (startup checklist, dashboard,
+classification, operation, error/recovery) from a `WejUiState` snapshot. The
+snapshot is filled from `wej_master_telemetry()` plus the live module status
+queries, so the panel shows what the firmware actually did. A dedicated task on
+core 1 (100 ms, priority 2) owns panel writes; inference continues on core 0.
+
+The display is optional by construction: its pins are excluded from the
+required GPIO map, init failure is a status rather than a fault, and a
+disconnect mid-run only sets `DISCONNECTED` and starts a 10 s retry loop.
+Details, wiring and limitations: [`oled_display.md`](oled_display.md).

@@ -9,8 +9,9 @@ Wall-E Junior is an autonomous waste-sorting robot project. This repository cont
 - ✅ INT8 TFLite export verified (int8 in/out, quantized model inspected)
 - ✅ Existing ESP32 decision logic, camera packet framing, preprocessing, and conditional TFLite Micro wrapper retained
 - ✅ Master Brain state machine, trigger lockout/re-arm, servo sequence contract, low-confidence fallback, and post-sort-only ultrasonic logic added + host-tested
-- ⚠️ ESP-IDF project not built here (`idf.py`/`IDF_PATH` unavailable); camera UART adapter, OLED driver, ultrasonic hardware driver, model artifact, and servo position feedback are still missing
-- ⚠️ GPIOs and wiring are unverified; firmware fails closed and does not run demo inference or claim physical sorting
+- ✅ 1.6-inch OLED subsystem: modular I2C driver (SSD1306/SH1106/SH1107 profiles), framebuffer with dirty-page transfer, five screens driven by the real Master Brain state, and a separate low-priority UI task; host-tested end-to-end against the state machine
+- ⚠️ ESP-IDF project not built here (`idf.py`/`IDF_PATH` unavailable: the toolchain hosts are blocked in this sandbox); the display has **not** been tested on hardware
+- ⚠️ GPIOs and wiring are unverified (including the two OLED pins); firmware fails closed and does not run demo inference or claim physical sorting
 
 ## Waste classes (exactly 4)
 
@@ -42,7 +43,7 @@ No other class is in the project taxonomy.
 - 1 × Einstronic IR obstacle sensor module
 - 1 × raindrop sensor module (separate detection plate)
 - 1 × LJ12A3 NPN inductive proximity sensor
-- 1 × DST-013 OLED display
+- 1 × **1.6-inch I2C OLED** module — 4-pin `GND/VCC/SCL/SDA`, `ADD_SELECT` 0x78/0x7A (7-bit 0x3C/0x3D). Controller and resolution **not established** (see [`DOCUMENTATION/oled_display.md`](DOCUMENTATION/oled_display.md)). Supersedes the earlier 1.3-inch DST-013 record.
 - RCWL-0516 (previously documented; verify if in final build)
 - **No pins/wiring finalized.**
 

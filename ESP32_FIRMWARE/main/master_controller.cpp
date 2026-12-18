@@ -21,8 +21,9 @@ bool elapsed(const WejMasterController* c, uint32_t now, uint32_t duration) {
   return (uint32_t)(now - c->state_entered_ms) >= duration;
 }
 void report(WejMasterController* c, bool success) {
-  if (!c->cycle_result_reported && c->ops.cycle_result) {
-    c->ops.cycle_result(success, c->destination, c->confidence);
+  if (!c->cycle_result_reported) {
+    if (success) ++c->cycles_completed; else ++c->cycles_failed;
+    if (c->ops.cycle_result) c->ops.cycle_result(success, c->destination, c->confidence);
     c->cycle_result_reported = true;
   }
 }
@@ -31,6 +32,8 @@ void begin_rearm(WejMasterController* c, uint32_t now) {
   enter(c, WEJ_MASTER_REARM, now);
 }
 void fail_cycle(WejMasterController* c, const char* error, uint32_t now, bool servo_fault) {
+  c->last_error = error;
+  c->last_error_at_ms = now;
   log_msg(c, error);
   show(c, "Cycle Error", error);
   report(c, false);
@@ -162,6 +165,11 @@ void wej_master_tick(WejMasterController* c, uint32_t now) {
         c->destination = WEJ_ROUTE_INVALID;
         c->confidence = 0.0f;
         c->low_confidence_fallback = false;
+        c->model_class = WEJ_CLASS_UNKNOWN;
+        c->classification_status = WEJ_CLASSIFY_OK;
+        c->classification_valid = false;
+        c->last_error = nullptr;
+        ++c->cycles_started;
         enter(c, WEJ_MASTER_SETTLING_OBJECT, now);
         show(c, "Motion Detected", "Please Wait");
         log_msg(c, "Motion event accepted; trigger locked");
@@ -177,6 +185,8 @@ void wej_master_tick(WejMasterController* c, uint32_t now) {
 
     case WEJ_MASTER_CLASSIFYING: {
       const WejClassification result = c->ops.capture_and_classify();
+      c->classification_status = result.status;
+      c->model_class = result.model_class;
       if (result.status != WEJ_CLASSIFY_OK) {
         static const char* const errors[] = {
           "Classification failed", "Camera link failed", "Capture failed",
@@ -193,6 +203,7 @@ void wej_master_tick(WejMasterController* c, uint32_t now) {
         return;
       }
       c->confidence = result.confidence;
+      c->classification_valid = true;
       if (result.confidence < WEJ_CONFIDENCE_THRESHOLD) {
         c->destination = WEJ_ROUTE_PAPER_OTHER;
         c->low_confidence_fallback = true;
@@ -296,6 +307,7 @@ void wej_master_tick(WejMasterController* c, uint32_t now) {
         }
         log_msg(c, "Ultrasonic sweep failed; all bin levels unavailable");
       }
+      c->fill_sweep_done = true;
       for (unsigned i = 0; i < 4; ++i) {
         if (!c->fill[i].available) log_msg(c, "A compartment ultrasonic reading is unavailable");
       }
@@ -344,6 +356,32 @@ void wej_master_tick(WejMasterController* c, uint32_t now) {
 
 WejMasterState wej_master_state(const WejMasterController* c) {
   return c ? c->state : WEJ_MASTER_NOT_READY;
+}
+
+void wej_master_telemetry(const WejMasterController* c, WejMasterTelemetry* out) {
+  if (!out) return;
+  std::memset(out, 0, sizeof(*out));
+  if (!c) {
+    out->state = WEJ_MASTER_NOT_READY;
+    out->destination = WEJ_ROUTE_INVALID;
+    out->model_class = WEJ_CLASS_UNKNOWN;
+    return;
+  }
+  out->state = c->state;
+  out->initialized = c->initialized;
+  out->model_class = c->model_class;
+  out->confidence = c->confidence;
+  out->classification_status = c->classification_status;
+  out->classification_valid = c->classification_valid;
+  out->destination = c->destination;
+  out->low_confidence_fallback = c->low_confidence_fallback;
+  for (unsigned i = 0; i < 4; ++i) out->fill[i] = c->fill[i];
+  out->fill_sweep_done = c->fill_sweep_done;
+  out->cycles_started = c->cycles_started;
+  out->cycles_completed = c->cycles_completed;
+  out->cycles_failed = c->cycles_failed;
+  out->last_error = c->last_error;
+  out->last_error_at_ms = c->last_error_at_ms;
 }
 const char* wej_master_state_name(WejMasterState s) {
   switch (s) {

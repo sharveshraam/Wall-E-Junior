@@ -7,6 +7,7 @@ idf_component_register(
     "ultrasonic_controller.cpp"
     "ultrasonic_driver.cpp"
     "oled_display.cpp"
+    "oled_ui.cpp"
     "servo_controller.cpp"
     "camera.cpp"
     "camera_protocol.cpp"

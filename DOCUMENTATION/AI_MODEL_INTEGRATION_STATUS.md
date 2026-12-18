@@ -43,7 +43,7 @@ TFLM=/tmp/wej-tflm-1.4.4 OUT=/tmp/wej_model_infer \
 - `idf.py` is not installed/available in this environment. ESP-IDF compilation, link, flashing, and on-device TFLM inference were not run.
 - The repository identifies an ESP32-S3-N16R8 module but not the exact carrier/breakout pinout. GPIO assignments remain `-1`; startup intentionally refuses to enter standby.
 - The S3 UART receiver, protocol framing, bounded reassembly, timeouts, and ACK/NACK are implemented, but matching ESP32-CAM sender firmware and end-to-end interoperability are absent/unverified.
-- An SSD1306-compatible I2C display driver and four HC-SR04-style pulse-measurement interfaces are present, but the exact display module/address, sensor models, pin wiring, and electrical level shifting are unverified.
-- No hardware inference latency, memory behavior, OLED output, ultrasonic reads, UART exchange, servo movement, or sorting cycle has been observed.
+- A 1.6-inch I2C OLED subsystem (driver, screens, UI task) is integrated with the Master Brain and host-tested. Its interface (4-pin I2C) and address (0x3C/0x3D) are confirmed from owner photos; its controller/resolution are not, its GPIOs are unassigned, and the panel has not been tested on hardware. Four HC-SR04-style pulse-measurement interfaces are present but sensor models, pin wiring and electrical level shifting are unverified.
+- No hardware inference latency, memory behavior, OLED output, ultrasonic reads, UART exchange, servo movement, or sorting cycle has been observed. Display behaviour is verified only against a simulated I2C panel on the host.
 
 See `ESP32_FIRMWARE/README.md` and `ESP32_FIRMWARE/reports/INTEGRATION_REPORT.md` for implementation and validation details. Their hardware/build claims remain limited to host evidence above.

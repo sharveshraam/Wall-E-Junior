@@ -1,6 +1,6 @@
 # ESP32-S3 Master Brain firmware
 
-This directory contains the state-machine-based Master Brain, a local TFLite Micro model path, an S3-side UART camera receiver, an SSD1306-style I2C OLED driver, and four HC-SR04-style ultrasonic interfaces. **It is not ready to operate hardware**: GPIOs remain intentionally unassigned, the exact OLED module and sensor wiring are not confirmed, matching ESP32-CAM sender firmware is absent, and servo position feedback is unavailable. The ESP-IDF app fails closed at startup while required configuration is incomplete; it does not run demo predictions or fake sorting.
+This directory contains the state-machine-based Master Brain, a local TFLite Micro model path, an S3-side UART camera receiver, a 1.6-inch I2C OLED subsystem (driver + screens + UI task) wired into the Master Brain, and four HC-SR04-style ultrasonic interfaces. **It is not ready to operate hardware**: GPIOs remain intentionally unassigned, the OLED controller/resolution and the sensor wiring are not confirmed, matching ESP32-CAM sender firmware is absent, and servo position feedback is unavailable. The ESP-IDF app fails closed at startup while required configuration is incomplete; it does not run demo predictions or fake sorting.
 
 ## Repository inspection findings
 
@@ -16,9 +16,11 @@ This directory contains the state-machine-based Master Brain, a local TFLite Mic
 - `main/trigger_controller.*`: debounced motion edge, trigger lock, stable-low plus quiet-time rearm. RCWL-0516 indicates motion only; it is not a removal/presence detector.
 - `main/servo_controller.*`: dual LEDC PWM command implementation for ESP-IDF, behind explicit `WEJ_ENABLE_ACTUATION` / `WEJ_DEBUG_NO_ACTUATION` gates and configured pins. The state machine requires a separate position-confirmation callback after settling; the included MG90S adapter returns unavailable because no position feedback is defined. Consequently real hardware cannot enter standby or report a successful sort until a suitable feedback/confirmation mechanism is provided.
 - `main/ultrasonic_controller.*` and `ultrasonic_driver.*`: median filter, bounded HC-SR04 pulse measurements, and configurable distance-to-fill conversion for four independently wired bins. The master requests the sweep only after homing; failed sensors remain unavailable. Echo inputs require external 5 V-to-3.3 V level shifting where applicable.
-- `main/oled_display.*`: SSD1306-compatible I2C text display driver (address and module compatibility must be confirmed).
+- `main/oled_display.*`: panel driver for the 1.6-inch I2C OLED — selectable SSD1306 128x64 / SH1106 128x64 / SH1107 128x128 profiles, 5x7 font, GDDRAM framebuffer with per-page dirty bits, status/error reporting, injectable transport for host tests. Interface and address are confirmed from owner photos; controller and resolution are not.
+- `main/oled_ui.*`: five screens (startup checklist, dashboard, classification, operation, error/recovery) rendered from real Master Brain telemetry, plus the 100 ms UI task on core 1 that owns all panel writes. The display is optional: it never blocks startup, inference or sorting.
+- `tests/run_host_tests.sh` / `tests/build_app_sources_host_check.sh`: host test suite (9 passing suites, 4 of them OLED) and a compile check of every ESP-IDF-only source.
 - `main/camera_protocol.*`, `camera.*`, `ai_classifier.*`, `ai_inference.*`, `image_processing.*`: S3 camera receiver, local TFLM inference, and RGB preprocessing. Host TFLM inference is proven; board runtime and camera sender interoperability are not.
-- `config/master_config.h`, `gpio_config.h`, `servo_config.h`, `model_config.h`: operational timing, thresholds, pin placeholders, angles, and model contract.
+- `config/master_config.h`, `gpio_config.h`, `servo_config.h`, `model_config.h`, `display_config.h`: operational timing, thresholds, pin placeholders, angles, model contract, and the OLED panel profile/address/task settings.
 
 ## Model-class to destination mapping
 
