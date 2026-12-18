@@ -16,6 +16,7 @@ idf_component_register(
     "classification_logic.cpp"
     "raindrop_sensor.cpp"
     "inductive_sensor.cpp"
+    "rover_request_signal.cpp"
     "../model/model_data.cc"
   INCLUDE_DIRS
     "."

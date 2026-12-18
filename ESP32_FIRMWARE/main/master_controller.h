@@ -77,6 +77,8 @@ typedef struct {
   void (*display)(const char* line1, const char* line2);
   void (*log)(const char* message);
   void (*cycle_result)(bool success, WejDestination destination, float confidence);
+  // Emit the external rover request pulse. Returns false if suppressed/failed.
+  bool (*request_rover_movement)(void);
 } WejMasterOps;
 
 typedef struct {
@@ -87,6 +89,7 @@ typedef struct {
   float confidence;
   uint32_t state_entered_ms;
   bool initialized;
+  bool rover_full_latched;
   bool servo_recovery_needed;
   bool cycle_result_reported;
   WejFillReading fill[4];

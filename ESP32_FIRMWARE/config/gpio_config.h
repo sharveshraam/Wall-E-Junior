@@ -14,6 +14,10 @@
 #define WEJ_GPIO_OLED_SDA        (-1)
 #define WEJ_GPIO_OLED_SCL        (-1)
 
+// Owner-confirmed rover movement-request output; active HIGH, common ground
+// required. This is the only newly assigned ESP32-S3 peripheral GPIO.
+#define WEJ_GPIO_ROVER_MOVE_REQUEST 40
+
 #define WEJ_GPIO_BIN_WET_TRIG    (-1)
 #define WEJ_GPIO_BIN_WET_ECHO    (-1)
 #define WEJ_GPIO_BIN_DRY_TRIG    (-1)

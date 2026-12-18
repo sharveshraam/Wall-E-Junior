@@ -68,6 +68,19 @@ bool fill_has_warning(const WejMasterController* c) {
     if (c->fill[i].available && c->fill[i].status == WEJ_FILL_NEAR_FULL) return true;
   return false;
 }
+bool fill_has_confirmed_full(const WejMasterController* c) {
+  // The existing ultrasonic evaluator clamps to 100% at/beyond the calibrated
+  // full-distance. Do not treat the 80% near-full warning as a rover request.
+  for (unsigned i = 0; i < 4; ++i) {
+    if (c->fill[i].available && c->fill[i].fill_percent >= 100U &&
+        c->fill[i].status == WEJ_FILL_NEAR_FULL) return true;
+  }
+  return false;
+}
+bool fill_all_available(const WejMasterController* c) {
+  for (unsigned i = 0; i < 4; ++i) if (!c->fill[i].available) return false;
+  return true;
+}
 } // namespace
 
 WejDestination wej_destination_for_class(WejClass c) {
@@ -103,7 +116,8 @@ void wej_master_start(WejMasterController* c, const WejMasterOps* ops, uint32_t 
   c->ops = *ops;
   if (!c->ops.initialize_required_hardware || !c->ops.read_motion_active ||
       !c->ops.capture_and_classify || !c->ops.servo_write ||
-      !c->ops.servo_confirm_position || !c->ops.read_all_fill_levels) {
+      !c->ops.servo_confirm_position || !c->ops.read_all_fill_levels ||
+      !c->ops.request_rover_movement) {
     log_msg(c, "Required hardware interface missing");
     show(c, "Startup Failed", "Interface Missing");
     c->state = WEJ_MASTER_NOT_READY;
@@ -296,6 +310,19 @@ void wej_master_tick(WejMasterController* c, uint32_t now) {
       }
       for (unsigned i = 0; i < 4; ++i) {
         if (!c->fill[i].available) log_msg(c, "A compartment ultrasonic reading is unavailable");
+      }
+      const bool confirmed_full = fill_has_confirmed_full(c);
+      if (confirmed_full && !c->rover_full_latched) {
+        // Latch at the observed full edge even if the safe build gate suppresses
+        // the electrical pulse. A still-full bin must not spam rover requests.
+        c->rover_full_latched = true;
+        if (c->ops.request_rover_movement())
+          log_msg(c, "Confirmed full bin; rover movement request pulse sent");
+        else
+          log_msg(c, "Confirmed full bin; rover request suppressed or GPIO pulse failed");
+      } else if (!confirmed_full && fill_all_available(c)) {
+        // Clear only when a complete fresh sweep proves every bin is below full.
+        c->rover_full_latched = false;
       }
       if (fill_has_warning(c)) {
         show(c, "Sorting Complete", "Bin Near Full");

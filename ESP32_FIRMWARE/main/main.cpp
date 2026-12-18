@@ -20,11 +20,13 @@
 #include "inductive_sensor.h"
 #include "oled_display.h"
 #include "raindrop_sensor.h"
+#include "rover_request_signal.h"
 #include "servo_controller.h"
 #include "ultrasonic_driver.h"
 
 namespace {
 WejMasterController g_master;
+WejRoverRequestSignal g_rover_request_signal{};
 constexpr size_t kDisplayLineBytes = 32;
 struct DisplayUpdate { char line1[kDisplayLineBytes]; char line2[kDisplayLineBytes]; };
 QueueHandle_t g_display_queue = nullptr;
@@ -36,7 +38,8 @@ static bool pins_configured() {
     WEJ_GPIO_BIN_WET_TRIG, WEJ_GPIO_BIN_WET_ECHO,
     WEJ_GPIO_BIN_DRY_TRIG, WEJ_GPIO_BIN_DRY_ECHO,
     WEJ_GPIO_BIN_METAL_TRIG, WEJ_GPIO_BIN_METAL_ECHO,
-    WEJ_GPIO_BIN_PAPER_TRIG, WEJ_GPIO_BIN_PAPER_ECHO
+    WEJ_GPIO_BIN_PAPER_TRIG, WEJ_GPIO_BIN_PAPER_ECHO,
+    WEJ_GPIO_ROVER_MOVE_REQUEST
   };
   for (unsigned i = 0; i < sizeof(pins) / sizeof(pins[0]); ++i) {
     if (pins[i] < 0) return false;
@@ -46,7 +49,41 @@ static bool pins_configured() {
   return true;
 }
 
+static bool write_rover_request_level(bool high) {
+  return gpio_set_level((gpio_num_t)WEJ_GPIO_ROVER_MOVE_REQUEST, high ? 1 : 0) == ESP_OK;
+}
+
+static bool request_rover_movement() {
+#if WEJ_ENABLE_ACTUATION && !WEJ_DEBUG_NO_ACTUATION
+  const uint32_t now_ms = (uint32_t)(esp_timer_get_time() / 1000ULL);
+  return wej_rover_request_signal_start(&g_rover_request_signal, now_ms);
+#else
+  // Keep the existing safe/debug build gates: no rover movement signal is sent
+  // until physical integration is explicitly enabled by the project owner.
+  std::printf("[rover] full-bin event observed; request suppressed by safe build flags\n");
+  return false;
+#endif
+}
+
 static bool init_hardware() {
+  // Configure the externally connected movement request LOW before model or
+  // peripheral setup. This line can start a physical rover if HIGH.
+  gpio_config_t rover_request_cfg = {};
+  rover_request_cfg.pin_bit_mask = 1ULL << WEJ_GPIO_ROVER_MOVE_REQUEST;
+  rover_request_cfg.mode = GPIO_MODE_OUTPUT;
+  rover_request_cfg.pull_up_en = GPIO_PULLUP_DISABLE;
+  rover_request_cfg.pull_down_en = GPIO_PULLDOWN_DISABLE;
+  rover_request_cfg.intr_type = GPIO_INTR_DISABLE;
+  if (gpio_config(&rover_request_cfg) != ESP_OK ||
+      !wej_rover_request_signal_init(&g_rover_request_signal,
+                                     write_rover_request_level)) {
+    std::printf("[startup] rover request GPIO init failed; startup prohibited\n");
+    return false;
+  }
+  std::printf("[startup] rover request GPIO%d output LOW (safe gate=%s)\n",
+              WEJ_GPIO_ROVER_MOVE_REQUEST,
+              (WEJ_ENABLE_ACTUATION && !WEJ_DEBUG_NO_ACTUATION) ? "enabled" : "disabled");
+
   // Initialize and exercise the real local model before any hardware interlock.
   // The known-image self-test never actuates a servo.
   if (!wej_classifier_init()) {
@@ -68,6 +105,7 @@ static bool init_hardware() {
   trigger_cfg.pull_down_en = GPIO_PULLDOWN_DISABLE;
   trigger_cfg.intr_type = GPIO_INTR_DISABLE;
   if (gpio_config(&trigger_cfg) != ESP_OK) return false;
+
   if (!wej_camera_init()) {
     std::printf("[startup] camera UART init failed: %s\n",
                 wej_camera_error_name(wej_camera_last_error()));
@@ -229,13 +267,15 @@ extern "C" void app_main(void) {
 
   const WejMasterOps ops = {
     init_hardware, read_motion, capture_and_classify, servo_write,
-    confirm_servo_position, read_fill_levels, display_status, log_message, cycle_result
+    confirm_servo_position, read_fill_levels, display_status, log_message, cycle_result,
+    request_rover_movement
   };
   const uint32_t now = (uint32_t)(esp_timer_get_time() / 1000ULL);
   wej_master_start(&g_master, &ops, now);
   for (;;) {
     const uint32_t tick = (uint32_t)(esp_timer_get_time() / 1000ULL);
     wej_master_tick(&g_master, tick);
+    wej_rover_request_signal_tick(&g_rover_request_signal, tick);
     vTaskDelay(pdMS_TO_TICKS(20));
   }
 }

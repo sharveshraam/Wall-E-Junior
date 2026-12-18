@@ -10,6 +10,10 @@ struct Fake {
   bool fail_next_servo = false;
   bool confirm_positions = true;
   bool bins_ok = true;
+  bool any_bin_full = false;
+  bool bins_near_full = false;
+  bool request_ok = true;
+  int movement_requests = 0;
   int captures = 0;
   int ultrasonic_sweeps = 0;
   int results = 0;
@@ -31,8 +35,12 @@ static bool servo(WejServoAxis axis, uint8_t angle) {
 static bool confirm_servo(WejServoAxis, uint8_t) { return f->confirm_positions; }
 static bool read_bins(WejFillReading out[4]) {
   ++f->ultrasonic_sweeps;
-  for (int i=0;i<4;++i) out[i] = f->bins_ok ? WejFillReading{true, 30, 30, WEJ_FILL_OK}
-                                                : WejFillReading{false, 0, 0, WEJ_FILL_UNAVAILABLE};
+  for (int i=0;i<4;++i) {
+    if (!f->bins_ok) out[i] = {false, 0, 0, WEJ_FILL_UNAVAILABLE};
+    else if (f->any_bin_full && i == 0) out[i] = {true, 10, 100, WEJ_FILL_NEAR_FULL};
+    else if (f->bins_near_full && i == 0) out[i] = {true, 15, 85, WEJ_FILL_NEAR_FULL};
+    else out[i] = {true, 30, 30, WEJ_FILL_OK};
+  }
   return f->bins_ok;
 }
 static void display(const char*, const char*) {}
@@ -40,8 +48,13 @@ static void log_line(const char*) {}
 static void cycle_result(bool ok, WejDestination dest, float) {
   ++f->results; f->last_success = ok; f->last_destination = dest;
 }
+static bool request_rover_movement() {
+  ++f->movement_requests;
+  return f->request_ok;
+}
 static WejMasterOps operations() {
-  return {init_hw, read_motion, classify, servo, confirm_servo, read_bins, display, log_line, cycle_result};
+  return {init_hw, read_motion, classify, servo, confirm_servo, read_bins, display,
+          log_line, cycle_result, request_rover_movement};
 }
 static void tick_for(WejMasterController& c, uint32_t& now, uint32_t duration, bool motion) {
   const uint32_t until = now + duration;
@@ -67,6 +80,22 @@ static void wait_for_cycle_result(WejMasterController& c, uint32_t& now, bool mo
     wej_master_tick(&c, now);
     now += 25;
   }
+}
+static void wait_for_result_count(WejMasterController& c, uint32_t& now, int target) {
+  for (int i=0; i<700 && f->results<target; ++i) {
+    f->motion = false;
+    wej_master_tick(&c, now);
+    now += 25;
+  }
+  assert(f->results >= target);
+}
+static void finish_cycle_and_rearm(WejMasterController& c, uint32_t& now) {
+  tick_for(c, now, WEJ_TRIGGER_QUIET_MS + WEJ_TRIGGER_LOW_REARM_MS + 300U, false);
+  assert(wej_master_state(&c) == WEJ_MASTER_STANDBY);
+}
+static void trigger_and_wait_for_count(WejMasterController& c, uint32_t& now, int target) {
+  tick_for(c, now, WEJ_MOTION_DEBOUNCE_MS + 25U, true);
+  wait_for_result_count(c, now, target);
 }
 static void test_missing_servo_feedback_blocks_standby() {
   Fake fake; fake.confirm_positions=false; f=&fake;
@@ -162,6 +191,38 @@ static void test_invalid_ai_payload_is_failure() {
   tick_for(c,now,100,true); wait_for_cycle_result(c,now,false);
   assert(fake.results==1 && !fake.last_success && fake.ultrasonic_sweeps==0);
 }
+static void test_rover_request_only_on_confirmed_full_and_latched_until_clear() {
+  Fake fake; fake.any_bin_full=true;
+  WejMasterController c{}; uint32_t now=0; prepare_standby(c,now,fake);
+
+  trigger_and_wait_for_count(c,now,1);
+  assert(fake.movement_requests==1);
+  assert(fake.ultrasonic_sweeps==1);
+
+  // A later completed sort sees the same full state; do not pulse again.
+  finish_cycle_and_rearm(c,now);
+  trigger_and_wait_for_count(c,now,2);
+  assert(fake.movement_requests==1);
+
+  // A complete sweep with all bins below full clears the latch.
+  fake.any_bin_full=false;
+  finish_cycle_and_rearm(c,now);
+  trigger_and_wait_for_count(c,now,3);
+  assert(fake.movement_requests==1);
+
+  // A newly confirmed full condition is a new event.
+  fake.any_bin_full=true;
+  finish_cycle_and_rearm(c,now);
+  trigger_and_wait_for_count(c,now,4);
+  assert(fake.movement_requests==2);
+}
+static void test_near_full_warning_does_not_request_rover() {
+  Fake fake; fake.bins_near_full=true;
+  WejMasterController c{}; uint32_t now=0; prepare_standby(c,now,fake);
+  trigger_and_wait_for_count(c,now,1);
+  assert(fake.ultrasonic_sweeps==1);
+  assert(fake.movement_requests==0);
+}
 int main() {
   test_missing_servo_feedback_blocks_standby();
   test_mapping_and_low_confidence();
@@ -172,5 +233,7 @@ int main() {
   test_servo_failure_stops_sequence_and_recovers_best_effort();
   test_busy_trigger_not_queued();
   test_invalid_ai_payload_is_failure();
+  test_rover_request_only_on_confirmed_full_and_latched_until_clear();
+  test_near_full_warning_does_not_request_rover();
   std::puts("ALL MASTER CONTROLLER TESTS PASSED");
 }

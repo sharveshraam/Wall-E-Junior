@@ -45,17 +45,29 @@ The four existing output labels/order are preserved: `wet`, `dry`, `metal`, `pla
 | Metal | 45° | 30° |
 | Paper / Other | 135° | 30° |
 
-Movement order is pan → pan settle → tilt → release hold → tilt rest → tilt settle → pan rest → pan settle → post-sort four-bin ultrasonic attempt. Defaults are conservative configurable delays, not calibrated motor speeds. Fill warning defaults to 80%; empty/full sensor distances require calibration.
+Movement order is pan → pan settle → tilt → release hold → tilt rest → tilt settle → pan rest → pan settle → post-sort four-channel ultrasonic attempt. Defaults are conservative configurable delays, not calibrated motor speeds. The existing near-full warning starts at 80%; the rover-request condition is stricter: at least one available channel must report 100% from the configured full distance (10 cm default), with a valid median reading. Firmware has no separately named “master bin”; this implementation treats any one of its four logical bin channels reaching 100% as the full event. It is evaluated only in the post-sort sweep. One pulse is latched per full episode; a complete fresh sweep showing every channel below 100% clears the latch. Empty/full distances require physical calibration.
+
+## Rover movement request signal
+
+`config/gpio_config.h` defines the owner-specified `WEJ_GPIO_ROVER_MOVE_REQUEST` as GPIO40. The S3 configures it as output and writes LOW during hardware startup. A confirmed full channel above causes a nonblocking, active-HIGH 250 ms pulse, then the regular loop drives it LOW. The signal request is gated by the existing `WEJ_ENABLE_ACTUATION && !WEJ_DEBUG_NO_ACTUATION` settings; current defaults keep the output LOW and suppress physical rover movement. Do not change those safe defaults for a GPIO test. Wire GPIO40 to Arduino D7 and common ground only after checking the Arduino input accepts the S3's 3.3 V HIGH. The four-channel software model is not a confirmed match for the reported three HC-SR04 sensors, and no physical bin mapping/calibration is established.
 
 ## GPIO and electrical safety
 
-All GPIO names are centralized in `config/gpio_config.h` and are deliberately `-1` (unassigned). The repository identifies an ESP32-S3-N16R8 module but not its carrier/breakout schematic or exposed header mapping, so no provisional GPIO map is claimed. Before assigning pins, verify strapping pins, native USB/UART use, flash/PSRAM reservations, GPIO capability, PWM/I2C/UART conflicts, and exposed headers against the exact board schematic. Connect RCWL output only after voltage verification. Typical HC-SR04 Echo is 5 V: level-shift/divide it to a safe <=3.3 V before GPIO. Use a separate appropriately rated servo supply and common ground; never power servos from GPIO. Physical wiring is not verified. Servo PWM acceptance is not proof of linkage movement; this MG90S adapter has no position feedback, and confirmation returns false.
+All peripheral GPIOs other than the user-assigned rover request output GPIO40 remain `-1` (unassigned) in `config/gpio_config.h`. The repository identifies an ESP32-S3-N16R8 module but not its carrier/breakout schematic or exposed header mapping, so no other provisional GPIO map is claimed. Before wiring, verify strapping pins, native USB/UART use, flash/PSRAM reservations, GPIO capability, PWM/I2C/UART conflicts, and exposed headers against the exact board schematic. Confirm Arduino D7's HIGH threshold accepts the ESP32-S3's 3.3 V output and connect common ground. Connect RCWL output only after voltage verification. Typical HC-SR04 Echo is 5 V: level-shift/divide it to a safe <=3.3 V before GPIO. Use a separate appropriately rated servo supply and common ground; never power servos from GPIO. Physical wiring is not verified. Servo PWM acceptance is not proof of linkage movement; this MG90S adapter has no position feedback, and confirmation returns false.
 
 ## UART camera protocol integration status
 
 The shared framing uses sync `AA 55`, protocol version, type, 16-bit sequence, payload length, flags, XOR header check, payload, and CRC-16/CCITT-FALSE. The S3 receiver sends `CAPTURE_REQ`; it expects `FRAME_META` followed by indexed `FRAME_CHUNK` packets and returns per-chunk ACK/NACK. After all chunks, it verifies whole-frame CRC and requires `FRAME_DONE` → `FRAME_DONE_ACK` → `FRAME_COMMIT` before returning the frame to classification. The transaction sequence must match the request; invalid metadata, size, format, ordering, checksum, and timeouts fail capture without classification. The receiver accepts RGB565 and RGB888, max 524x524, and chunks up to 1020 bytes. The companion sender is in `../ESP32_CAM_FIRMWARE/`; however neither project has been built with ESP-IDF here, and no UART/camera hardware interoperability test has been performed. AI preprocessing/inference remains local to the S3. See the camera project's README for unverified board/pin assumptions and bring-up steps.
 
 ## Host validation
+
+The rover request pulse, full-bin latch, and portable Arduino rising-edge/re-arm logic can be checked with:
+
+```sh
+bash ESP32_FIRMWARE/tests/run_rover_request_host_tests.sh
+```
+
+This does not compile against the Arduino core, invoke an actual rover state machine, test GPIO electrical behavior, or move motors.
 
 ```sh
 g++ -std=c++17 -Wall -Wextra -Werror -pedantic \
