@@ -34,6 +34,12 @@ bool write_packet(uint8_t type, uint16_t seq, const uint8_t* payload, uint16_t l
   return uart_wait_tx_done(kCameraUart, pdMS_TO_TICKS(1000)) == ESP_OK;
 }
 
+bool send_index_packet(uint8_t type, uint16_t seq, uint16_t index) {
+  uint8_t payload[2];
+  wej_encode_u16_le(payload, index);
+  return write_packet(type, seq, payload, sizeof(payload));
+}
+
 bool read_packet(uint32_t timeout_ms, WejProtoHeader* header,
                  uint8_t payload[WEJ_PROTO_MAX_PAYLOAD], uint16_t* payload_len) {
   if (!header || !payload || !payload_len) return false;
@@ -180,49 +186,141 @@ bool wej_camera_capture(WejFrame* frame) {
   }
   const int64_t frame_deadline = esp_timer_get_time() + (int64_t)WEJ_CAMERA_FRAME_TIMEOUT_MS * 1000;
   size_t offset = 0;
-  for (uint16_t expected_index = 0; expected_index < meta.chunk_count; ++expected_index) {
-    const int64_t left = frame_deadline - esp_timer_get_time();
-    if (left <= 0 || !read_packet((uint32_t)((left + 999) / 1000), &header, payload, &payload_len)) {
-      std::free(image);
-      g_last_error = WEJ_CAMERA_ERROR_TIMEOUT;
-      return false;
+  uint16_t expected_index = 0;
+  while (expected_index < meta.chunk_count) {
+    bool accepted = false;
+    for (unsigned attempt = 0; attempt < WEJ_CAMERA_CHUNK_RETRY_LIMIT; ++attempt) {
+      const int64_t left_us = frame_deadline - esp_timer_get_time();
+      if (left_us <= 0) break;
+      uint32_t timeout_ms = (uint32_t)((left_us + 999) / 1000);
+      if (timeout_ms > WEJ_CAMERA_CHUNK_ACK_TIMEOUT_MS)
+        timeout_ms = WEJ_CAMERA_CHUNK_ACK_TIMEOUT_MS;
+
+      if (!read_packet(timeout_ms, &header, payload, &payload_len)) {
+        (void)send_index_packet(WEJ_MSG_FRAME_NACK, seq, expected_index);
+        continue;
+      }
+      if (header.seq != seq) {
+        // Stale/out-of-transaction packets never enter the image buffer.
+        (void)send_index_packet(WEJ_MSG_FRAME_NACK, seq, expected_index);
+        continue;
+      }
+      if (header.type == WEJ_MSG_ERROR || header.type == WEJ_MSG_ABORT) {
+        std::free(image);
+        g_last_error = WEJ_CAMERA_ERROR_REMOTE;
+        return false;
+      }
+      if (header.type != WEJ_MSG_FRAME_CHUNK) {
+        (void)send_index_packet(WEJ_MSG_FRAME_NACK, seq, expected_index);
+        continue;
+      }
+
+      uint16_t chunk_index = 0, chunk_len = 0;
+      const uint8_t* chunk_data = nullptr;
+      if (!wej_decode_chunk_payload(payload, payload_len, &chunk_index,
+                                    &chunk_data, &chunk_len)) {
+        (void)send_index_packet(WEJ_MSG_FRAME_NACK, seq, expected_index);
+        continue;
+      }
+
+      // A previous ACK may have been lost. A byte-identical duplicate is ACKed
+      // again, but never copied twice or counted as the next chunk.
+      if (expected_index > 0 && chunk_index == (uint16_t)(expected_index - 1U)) {
+        const size_t prev_offset = (size_t)chunk_index * meta.chunk_size;
+        const uint16_t prev_len = (uint16_t)(((meta.total_bytes - prev_offset) < meta.chunk_size)
+                                                 ? (meta.total_bytes - prev_offset) : meta.chunk_size);
+        if (chunk_len == prev_len &&
+            std::memcmp(image + prev_offset, chunk_data, prev_len) == 0) {
+          uint8_t ack[2]; wej_encode_u16_le(ack, chunk_index);
+          if (!write_packet(WEJ_MSG_FRAME_ACK, seq, ack, sizeof(ack))) {
+            std::free(image); g_last_error = WEJ_CAMERA_ERROR_UART; return false;
+          }
+          continue;
+        }
+      }
+      if (chunk_index != expected_index || offset + chunk_len > meta.total_bytes) {
+        uint8_t nack[2]; wej_encode_u16_le(nack, expected_index);
+        (void)write_packet(WEJ_MSG_FRAME_NACK, seq, nack, sizeof(nack));
+        continue;
+      }
+
+      const uint16_t expected_len = (uint16_t)(((meta.total_bytes - offset) < meta.chunk_size)
+                                                   ? (meta.total_bytes - offset) : meta.chunk_size);
+      if (chunk_len != expected_len) {
+        uint8_t nack[2]; wej_encode_u16_le(nack, expected_index);
+        (void)write_packet(WEJ_MSG_FRAME_NACK, seq, nack, sizeof(nack));
+        continue;
+      }
+      std::memcpy(image + offset, chunk_data, chunk_len);
+      offset += chunk_len;
+      uint8_t ack[2]; wej_encode_u16_le(ack, expected_index);
+      if (!write_packet(WEJ_MSG_FRAME_ACK, seq, ack, sizeof(ack))) {
+        std::free(image); g_last_error = WEJ_CAMERA_ERROR_UART; return false;
+      }
+      ++expected_index;
+      accepted = true;
+      break;
     }
-    if (header.seq != seq || header.type != WEJ_MSG_FRAME_CHUNK) {
+    if (!accepted) {
+      (void)write_packet(WEJ_MSG_ABORT, seq, nullptr, 0);
       std::free(image);
-      g_last_error = header.type == WEJ_MSG_ERROR ? WEJ_CAMERA_ERROR_REMOTE : WEJ_CAMERA_ERROR_PROTOCOL;
-      return false;
-    }
-    uint16_t chunk_index = 0, chunk_len = 0;
-    const uint8_t* chunk_data = nullptr;
-    if (!wej_decode_chunk_payload(payload, payload_len, &chunk_index, &chunk_data, &chunk_len) ||
-        chunk_index != expected_index || offset + chunk_len > meta.total_bytes) {
-      uint8_t nack[2] = {(uint8_t)(expected_index & 0xff), (uint8_t)(expected_index >> 8)};
-      (void)write_packet(WEJ_MSG_FRAME_NACK, seq, nack, sizeof(nack));
-      std::free(image);
-      g_last_error = WEJ_CAMERA_ERROR_PROTOCOL;
-      return false;
-    }
-    const uint16_t expected_len = (uint16_t)(((meta.total_bytes - offset) < meta.chunk_size)
-                                                 ? (meta.total_bytes - offset) : meta.chunk_size);
-    if (chunk_len != expected_len) {
-      uint8_t nack[2] = {(uint8_t)(expected_index & 0xff), (uint8_t)(expected_index >> 8)};
-      (void)write_packet(WEJ_MSG_FRAME_NACK, seq, nack, sizeof(nack));
-      std::free(image);
-      g_last_error = WEJ_CAMERA_ERROR_PROTOCOL;
-      return false;
-    }
-    std::memcpy(image + offset, chunk_data, chunk_len);
-    offset += chunk_len;
-    uint8_t ack[2] = {(uint8_t)(expected_index & 0xff), (uint8_t)(expected_index >> 8)};
-    if (!write_packet(WEJ_MSG_FRAME_ACK, seq, ack, sizeof(ack))) {
-      std::free(image);
-      g_last_error = WEJ_CAMERA_ERROR_UART;
+      g_last_error = esp_timer_get_time() >= frame_deadline
+                         ? WEJ_CAMERA_ERROR_TIMEOUT : WEJ_CAMERA_ERROR_PROTOCOL;
       return false;
     }
   }
   if (offset != meta.total_bytes) {
     std::free(image);
     g_last_error = WEJ_CAMERA_ERROR_INVALID_IMAGE;
+    return false;
+  }
+
+  // Independently validate the reassembled frame, then require a two-way
+  // finalize exchange before exposing the image to the S3 classifier.
+  const uint16_t frame_crc = wej_crc16(image, offset);
+  bool committed = false;
+  for (unsigned attempt = 0; attempt < WEJ_CAMERA_CHUNK_RETRY_LIMIT && !committed; ++attempt) {
+    if (!read_packet(WEJ_CAMERA_FINALIZE_TIMEOUT_MS, &header, payload, &payload_len)) continue;
+    if (header.seq != seq) continue;
+    if (header.type == WEJ_MSG_ERROR || header.type == WEJ_MSG_ABORT) {
+      std::free(image); g_last_error = WEJ_CAMERA_ERROR_REMOTE; return false;
+    }
+    if (header.type != WEJ_MSG_FRAME_DONE) continue;
+    uint32_t sender_bytes = 0;
+    uint16_t sender_crc = 0;
+    if (!wej_decode_frame_done(payload, payload_len, &sender_bytes, &sender_crc) ||
+        sender_bytes != meta.total_bytes || sender_crc != frame_crc) {
+      uint8_t err[2]; wej_encode_u16_le(err, WEJ_CAM_ERR_FRAME_CRC);
+      (void)write_packet(WEJ_MSG_ERROR, seq, err, sizeof(err));
+      std::free(image); g_last_error = WEJ_CAMERA_ERROR_PROTOCOL; return false;
+    }
+    uint8_t done_ack[WEJ_FRAME_DONE_ACK_PAYLOAD_SIZE];
+    wej_encode_u16_le(done_ack, frame_crc);
+    if (!write_packet(WEJ_MSG_FRAME_DONE_ACK, seq, done_ack, sizeof(done_ack))) {
+      std::free(image); g_last_error = WEJ_CAMERA_ERROR_UART; return false;
+    }
+    // The sender may retransmit FRAME_DONE if the ACK was lost; ACK it again.
+    for (unsigned finalize_try = 0; finalize_try < WEJ_CAMERA_CHUNK_RETRY_LIMIT; ++finalize_try) {
+      if (!read_packet(WEJ_CAMERA_FINALIZE_TIMEOUT_MS, &header, payload, &payload_len)) break;
+      if (header.seq != seq) continue;
+      if (header.type == WEJ_MSG_FRAME_DONE) {
+        uint32_t repeated_bytes = 0; uint16_t repeated_crc = 0;
+        if (wej_decode_frame_done(payload, payload_len, &repeated_bytes, &repeated_crc) &&
+            repeated_bytes == meta.total_bytes && repeated_crc == frame_crc)
+          (void)write_packet(WEJ_MSG_FRAME_DONE_ACK, seq, done_ack, sizeof(done_ack));
+        continue;
+      }
+      if (header.type == WEJ_MSG_FRAME_COMMIT && payload_len == 2 &&
+          wej_decode_u16_le(payload) == frame_crc) {
+        committed = true;
+        break;
+      }
+      if (header.type == WEJ_MSG_ERROR || header.type == WEJ_MSG_ABORT) break;
+    }
+  }
+  if (!committed) {
+    std::free(image);
+    g_last_error = WEJ_CAMERA_ERROR_TIMEOUT;
     return false;
   }
 

@@ -1,0 +1,20 @@
+idf_component_register(
+  SRCS
+    "main.cpp"
+    "camera_init.cpp"
+    "image_capture.cpp"
+    "image_transfer.cpp"
+    "communication_protocol.cpp"
+    "../../CAMERA_LINK_PROTOCOL/camera_protocol.cpp"
+  INCLUDE_DIRS
+    "."
+    "config"
+    "../../CAMERA_LINK_PROTOCOL"
+  REQUIRES
+    esp32-camera
+  PRIV_REQUIRES
+    driver
+    esp_timer
+    esp_hw_support
+)
+target_compile_features(${COMPONENT_LIB} PUBLIC cxx_std_17)

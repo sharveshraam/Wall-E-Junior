@@ -82,6 +82,20 @@ static void test_frame_meta_roundtrip() {
   std::printf("  frame meta roundtrip/validation: OK\n");
 }
 
+static void test_finalize_messages_roundtrip() {
+  const uint8_t image[] = {0x10, 0x20, 0x30, 0x40};
+  const uint16_t crc = wej_crc16(image, sizeof(image));
+  uint8_t done[WEJ_FRAME_DONE_PAYLOAD_SIZE];
+  assert(wej_encode_frame_done(done, sizeof(done), sizeof(image), crc) == sizeof(done));
+  uint32_t bytes = 0; uint16_t got_crc = 0;
+  assert(wej_decode_frame_done(done, sizeof(done), &bytes, &got_crc));
+  assert(bytes == sizeof(image) && got_crc == crc);
+  assert(!wej_decode_frame_done(done, sizeof(done) - 1, &bytes, &got_crc));
+  uint8_t le[2]; wej_encode_u16_le(le, crc);
+  assert(wej_decode_u16_le(le) == crc);
+  std::printf("  frame finalize/commit payload helpers: OK\n");
+}
+
 static void test_chunk_payload_roundtrip() {
   uint8_t data[8] = {1,2,3,4,5,6,7,8};
   uint8_t buf[64];
@@ -168,6 +182,7 @@ int main() {
   test_decode_rejects_bad_crc();
   test_decode_rejects_bad_sync();
   test_frame_meta_roundtrip();
+  test_finalize_messages_roundtrip();
   test_chunk_payload_roundtrip();
   test_parser_byte_by_byte();
   test_parser_resync_after_garbage();
