@@ -56,9 +56,8 @@ typedef struct {
 } WejClassification;
 
 typedef struct {
-  // Must initialize display, camera UART, AI/model, servo outputs, RCWL input,
-  // and all four ultrasonic interfaces. Return false unless all required
-  // components are operational and configuration is valid.
+  // Initialize required camera UART, AI/model, servo outputs, RCWL input, and
+  // ultrasonic interfaces. The OLED is optional and must not block core startup.
   bool (*initialize_required_hardware)(void);
   bool (*read_motion_active)(bool* active);
   // Capture and classify must distinguish communication/capture/image/inference

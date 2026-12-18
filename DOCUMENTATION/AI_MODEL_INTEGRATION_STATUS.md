@@ -43,7 +43,7 @@ TFLM=/tmp/wej-tflm-1.4.4 OUT=/tmp/wej_model_infer \
 - `idf.py` is not installed/available in this environment. ESP-IDF compilation, link, flashing, and on-device TFLM inference were not run.
 - The repository identifies an ESP32-S3-N16R8 module but not the exact carrier/breakout pinout. GPIO assignments remain `-1`; startup intentionally refuses to enter standby.
 - The S3 UART receiver, protocol framing, bounded reassembly, timeouts, and ACK/NACK are implemented, but matching ESP32-CAM sender firmware and end-to-end interoperability are absent/unverified.
-- An SSD1306-compatible I2C display driver and four HC-SR04-style pulse-measurement interfaces are present, but the exact display module/address, sensor models, pin wiring, and electrical level shifting are unverified.
+- An optional OLED UI hook and four HC-SR04-style pulse-measurement interfaces are present. The OLED is now identified only as nominally 1.6 inches; its controller, resolution, voltage/logic limits, selected address and pins remain unverified, so the legacy SSD1306 backend is disabled. Sensor models, wiring and electrical level shifting also remain unverified.
 - No hardware inference latency, memory behavior, OLED output, ultrasonic reads, UART exchange, servo movement, or sorting cycle has been observed.
 
 See `ESP32_FIRMWARE/README.md` and `ESP32_FIRMWARE/reports/INTEGRATION_REPORT.md` for implementation and validation details. Their hardware/build claims remain limited to host evidence above.

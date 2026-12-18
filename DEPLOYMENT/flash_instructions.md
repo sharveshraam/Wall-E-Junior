@@ -8,7 +8,7 @@ The firmware project now has an ESP-IDF CMake entry point and contains the train
 2. Confirm the exact ESP32-S3-N16R8 carrier board, schematic, flash/PSRAM configuration, and GPIOs. All pin values in `ESP32_FIRMWARE/config/gpio_config.h` remain `-1`.
 3. Add/verify the ESP-IDF TFLite Micro component and the genuine exported INT8 model artifact plus labels/metadata. The AI pipeline and class ordering were intentionally not modified. Do not substitute generated/sample model data.
 4. Implement the ESP32-CAM side and S3 UART driver using the existing framing in `main/camera_protocol.*`; add response sequence checks, bounded image reassembly, ACK/NACK and timeouts.
-5. Confirm OLED interface/controller and integrate its driver.
+5. Identify the 1.6-inch OLED controller, resolution, voltage/logic limits and selected address; enable only a matching panel backend after verification.
 6. Resolve the requested four-bin ultrasonic count against the existing inventory's three HC-SR04 units; add the fourth sensor and implement timed sampling.
 7. Provide servo position/movement confirmation. The included LEDC adapter can issue PWM but has no shaft feedback and the state machine will not enter standby/report success without confirmation.
 8. Verify separate servo supply, common ground, HC-SR04 Echo level shifting, camera UART levels, RCWL level, and OLED voltage. These are not physically validated.

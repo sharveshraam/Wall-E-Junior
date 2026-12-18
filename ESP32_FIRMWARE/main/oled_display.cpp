@@ -1,8 +1,9 @@
 #include "oled_display.h"
 #include <cctype>
 #include <cstring>
+#include "../config/display_config.h"
 #include "../config/gpio_config.h"
-#if defined(ESP_PLATFORM)
+#if defined(ESP_PLATFORM) && WEJ_DISPLAY_DRIVER_CONFIGURED && WEJ_DISPLAY_BACKEND_SSD1306
 #include "driver/i2c.h"
 #include "esp_err.h"
 #include "freertos/FreeRTOS.h"
@@ -10,7 +11,7 @@
 
 namespace {
 bool g_ready = false;
-#if defined(ESP_PLATFORM)
+#if defined(ESP_PLATFORM) && WEJ_DISPLAY_DRIVER_CONFIGURED && WEJ_DISPLAY_BACKEND_SSD1306
 constexpr i2c_port_t kPort = I2C_NUM_0;
 constexpr uint8_t kAddress = 0x3c; // common SSD1306 module address; confirm module datasheet
 bool write_bytes(uint8_t control, const uint8_t* data, size_t len) {
@@ -61,7 +62,9 @@ bool draw_line(uint8_t page, const char* text) {
 
 bool wej_oled_init(void) {
   g_ready = false;
-#if defined(ESP_PLATFORM)
+#if !WEJ_DISPLAY_DRIVER_CONFIGURED || !WEJ_DISPLAY_BACKEND_SSD1306
+  return false;
+#elif defined(ESP_PLATFORM)
   if (WEJ_GPIO_OLED_SDA < 0 || WEJ_GPIO_OLED_SCL < 0 ||
       WEJ_GPIO_OLED_SDA == WEJ_GPIO_OLED_SCL) return false;
   i2c_config_t cfg{}; cfg.mode = I2C_MODE_MASTER;
@@ -83,7 +86,7 @@ bool wej_oled_init(void) {
 }
 
 bool wej_oled_show(const char* line1, const char* line2) {
-#if defined(ESP_PLATFORM)
+#if defined(ESP_PLATFORM) && WEJ_DISPLAY_DRIVER_CONFIGURED && WEJ_DISPLAY_BACKEND_SSD1306
   if (!g_ready) return false;
   return draw_line(1, line1) && draw_line(4, line2);
 #else
@@ -91,7 +94,7 @@ bool wej_oled_show(const char* line1, const char* line2) {
 #endif
 }
 void wej_oled_deinit(void) {
-#if defined(ESP_PLATFORM)
+#if defined(ESP_PLATFORM) && WEJ_DISPLAY_DRIVER_CONFIGURED && WEJ_DISPLAY_BACKEND_SSD1306
   if (g_ready) (void)command(0xae);
   (void)i2c_driver_delete(kPort);
 #endif

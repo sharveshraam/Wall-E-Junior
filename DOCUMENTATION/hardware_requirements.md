@@ -38,9 +38,23 @@
 - 1 × **Raindrop sensor module** (common type, separate detection plate + comparator board) — https://ai.thestempedia.com/example/introduction-to-raindrop-sensor/
 - 1 × **Inductive proximity sensor, LJ12A3... NPN** (exact variant/datasheet pending)
 - 1 × **RCWL-0516** microwave motion sensor (retained from previous project spec; verify if still in final build)
-- 1 × **DST-013 OLED display**
+- 1 × **1.6-inch OLED module** (user-confirmed physical size; exact controller/resolution/voltage unknown)
 
-> Note: previous draft listed 4 HC-SR04, 4 IR sensors, 6 MG905 servos, and a generic 1.3" OLED. Updated to the confirmed list above. Inductive sensor and RCWL-0516 retained as previously documented.
+> Note: previous draft contained an older OLED size/model; current nominal size is 1.6 inches. The module controller, pixel resolution, selected address, and electrical limits remain unverified. Inductive sensor and RCWL-0516 retained as previously documented.
+
+## 1.6-inch OLED specification and wiring status
+
+| Property | Current evidence / value | Confidence |
+|---|---|---|
+| Physical size | Nominal 1.6 inches (user-provided) | User specified; board measurement not independently checked |
+| Controller | Unknown | Not legible/identified |
+| Pixel resolution | Unknown | Do not infer from diagonal size |
+| Interface | Header labels GND/VCC/SCL/SDA; I2C candidate | Photo evidence; confirm module datasheet |
+| I2C address | Unknown; PCB shows ADD_SELECT and 0x78/0x7A options | Selected jumper and 7-bit-vs-8-bit convention unverified |
+| GPIO pins | Unassigned (`-1`) | Verify exact ESP32-S3 carrier pinout and conflicts |
+| Supply / logic levels | Unknown | Do not power/wire until module limits are confirmed |
+
+The SSD1306-specific legacy command backend is disabled. The OLED is optional and cannot block the AI/camera/control firmware while its actual controller and electrical requirements remain unknown.
 
 ## Pin / wiring status
 
@@ -63,7 +77,7 @@ Do not finalize pin assignments or power wiring until actual board variants and 
 | Raindrop module | 3.3V preferred for ESP32 ADC compatibility | If powered at 5V, AO/DO may exceed 3.3V — unsafe for ESP32-S3. |
 | IR obstacle sensor (Einstronic) | Verify module voltage (many 3.3–5V) | Verify output voltage before GPIO connection. |
 | Inductive LJ12A3 NPN | Typically 6–36V sensor supply | NPN open-collector output is NOT GPIO-safe by default; needs proper interface. |
-| DST-013 OLED | Verify supply/interface voltage (3.3V/5V variant pending) | Confirm I2C/SPI level compatibility. |
+| 1.6-inch OLED | Voltage and logic limits unknown | Photo header is marked GND/VCC/SCL/SDA; confirm controller, I2C mode, selected address, and electrical limits from the module documentation before wiring. |
 | RCWL-0516 | Typically 4–28V supply, 3.3V logic output (module-dependent) | Verify actual module before wiring. |
 
 ### Recommended power architecture (to validate)
@@ -105,6 +119,6 @@ Do not finalize pin assignments or power wiring until actual board variants and 
 7. Confirm Einstronic IR output voltage and wiring
 8. Confirm raindrop module variant and calibrate (dry/wet/unknown/fault)
 9. Confirm LJ12A3 datasheet and safe GPIO interface
-10. Confirm DST-013 OLED voltage/interface
+10. Confirm the 1.6-inch OLED controller, resolution, voltage/interface, selected address, and safe logic levels
 11. Confirm motor voltage rating and L298N wiring
 12. Measure real power draw before untethered operation

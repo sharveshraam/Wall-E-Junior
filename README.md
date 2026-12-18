@@ -9,7 +9,7 @@ Wall-E Junior is an autonomous waste-sorting robot project. This repository cont
 - ✅ INT8 TFLite export verified (int8 in/out, quantized model inspected)
 - ✅ Existing ESP32 decision logic, camera packet framing, preprocessing, and conditional TFLite Micro wrapper retained
 - ✅ Master Brain state machine, trigger lockout/re-arm, servo sequence contract, low-confidence fallback, and post-sort-only ultrasonic logic added + host-tested
-- ⚠️ ESP-IDF project not built here (`idf.py`/`IDF_PATH` unavailable); camera UART adapter, OLED driver, ultrasonic hardware driver, model artifact, and servo position feedback are still missing
+- ⚠️ ESP-IDF project not built here (`idf.py`/`IDF_PATH` unavailable); the 1.6-inch OLED panel backend is deliberately disabled until its controller/electrical details are verified
 - ⚠️ GPIOs and wiring are unverified; firmware fails closed and does not run demo inference or claim physical sorting
 
 ## Waste classes (exactly 4)
@@ -42,7 +42,7 @@ No other class is in the project taxonomy.
 - 1 × Einstronic IR obstacle sensor module
 - 1 × raindrop sensor module (separate detection plate)
 - 1 × LJ12A3 NPN inductive proximity sensor
-- 1 × DST-013 OLED display
+- 1 × nominal 1.6-inch OLED module (controller/resolution/voltage unverified)
 - RCWL-0516 (previously documented; verify if in final build)
 - **No pins/wiring finalized.**
 

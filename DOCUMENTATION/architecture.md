@@ -2,11 +2,11 @@
 
 ## Scope and verification boundary
 
-The ESP32-S3 firmware has a C++/ESP-IDF project scaffold, Master Brain state machine, embedded INT8 TFLite Micro inference, RGB image preprocessing, S3-side UART camera receiver, SSD1306-compatible OLED driver, and four HC-SR04-style ultrasonic interfaces. The source branch containing the model was read and its files were selectively copied; that source branch was not modified.
+The ESP32-S3 firmware has a C++/ESP-IDF project scaffold, Master Brain state machine, embedded INT8 TFLite Micro inference, RGB image preprocessing, S3-side UART camera receiver, OLED UI hook with the panel-specific backend disabled pending module identification, and four HC-SR04-style ultrasonic interfaces. The source branch containing the model was read and its files were selectively copied; that source branch was not modified.
 
 Host verification in the assigned branch: C-array bytes equal the 307,200-byte `.tflite`; preprocessing parity passed within 2 LSB; a real TFLM v1.4.4 host build initialized the model and ran both the known INT8 input and the full RGB888→preprocess→classifier→TFLM path. Host tensor-arena usage was 105,504 / 786,432 bytes. Protocol, classification, image-processing, Master Brain, and ultrasonic filter host tests pass. This is **not** an ESP-IDF build or physical-board validation.
 
-The exact ESP32-S3-N16R8 carrier pinout is unknown and all GPIO values remain `-1`. The matching ESP32-CAM sender firmware is absent. OLED module/address and sensor wiring have not been checked on hardware. Servo position feedback is unavailable; PWM acceptance is not proof of mechanical movement. The app therefore fails closed at startup.
+The exact ESP32-S3-N16R8 carrier pinout is unknown and all GPIO values remain `-1`. The ESP32-CAM sender project exists, but is not ESP-IDF-built or hardware-verified. The user-provided OLED is nominally 1.6 inches and its header is marked GND/VCC/SCL/SDA; controller, resolution, voltage, selected address, and GPIO wiring are unverified. The legacy SSD1306 command path is disabled and OLED failure is optional. Servo position feedback is unavailable; PWM acceptance is not proof of mechanical movement. Required core hardware remains fail-closed at startup.
 
 ## Runtime state machine
 
