@@ -66,7 +66,7 @@ extern "C" void app_main(void) {
   }
   const bool link_ready = wej_cam_link_init();
   if (!link_ready) {
-    ESP_LOGE(kTag, "UART link is not active: %s; review the proposed wiring and config",
+    ESP_LOGE(kTag, "UART link is not active: %s; configure verified CAM TX/RX crossed with S3 RX17/TX18",
              wej_cam_link_status_name(wej_cam_link_last_status()));
   }
   if (!link_ready) {

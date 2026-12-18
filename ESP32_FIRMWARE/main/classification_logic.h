@@ -1,30 +1,12 @@
 #ifndef WALL_E_JUNIOR_CLASSIFICATION_LOGIC_H
 #define WALL_E_JUNIOR_CLASSIFICATION_LOGIC_H
 
-#include <stdint.h>
 #include <stdbool.h>
-
 #include "../config/model_config.h"
 
-// ---------------------------------------------------------------------------
-// Wall-E Junior decision layer
-// ---------------------------------------------------------------------------
-// Combines INDEPENDENT inputs:
-//   1) Camera/AI visual prediction + confidence (all 4 classes: wet/dry/metal/plastic)
-//   2) Raindrop sensor wetness state + reliability (supporting evidence only)
-//   3) Inductive proximity sensor metal state + reliability (supporting evidence only)
-//
-// Produces a routing decision.
-//
-// NON-NEGOTIABLE RULES:
-// - Camera/AI is the primary visual classifier for all 4 classes.
-// - Raindrop sensor must NOT replace camera wet/dry classification.
-// - Inductive sensor must NOT replace camera metal classification.
-// - No hardcoded arbitrary priority rules for sensor disagreements.
-// - Disagreements are handled by configurable policy and may produce UNKNOWN.
-// - UNKNOWN / low-confidence / unreliable cases must NOT actuate sorting.
-// ---------------------------------------------------------------------------
-
+// Waste category decisions use only the camera-derived model class and its
+// confidence. RCWL motion and partition-fill sensors have separate control
+// purposes and are never classification inputs.
 typedef enum {
   WEJ_CLASS_WET = 0,
   WEJ_CLASS_DRY = 1,
@@ -34,92 +16,30 @@ typedef enum {
 } WejClass;
 
 typedef enum {
-  WEJ_SENSOR_DRY = 0,
-  WEJ_SENSOR_WET = 1,
-  WEJ_SENSOR_UNKNOWN = 2,
-  WEJ_SENSOR_FAULT = 3
-} WejSensorState;
-
-typedef enum {
-  WEJ_INDUCTIVE_NO_METAL = 0,
-  WEJ_INDUCTIVE_METAL_DETECTED = 1,
-  WEJ_INDUCTIVE_UNKNOWN = 2,
-  WEJ_INDUCTIVE_FAULT = 3
-} WejInductiveState;
-
-typedef enum {
   WEJ_DECISION_OK = 0,
-  WEJ_DECISION_UNKNOWN_LOW_CONFIDENCE = 1,
-  WEJ_DECISION_UNKNOWN_SENSOR_DISAGREEMENT = 2,
-  WEJ_DECISION_UNKNOWN_SENSOR_UNRELIABLE = 3,
-  WEJ_DECISION_UNKNOWN_INVALID_INPUT = 4
+  WEJ_DECISION_UNKNOWN_LOW_CONFIDENCE,
+  WEJ_DECISION_UNKNOWN_INVALID_INPUT
 } WejDecisionStatus;
 
 typedef struct {
-  // AI visual prediction (independent of sensors)
   WejClass predicted_class;
   float confidence;
-  float class_probs[WEJ_MODEL_NUM_CLASSES];
-
-  // Raindrop sensor evidence (independent of camera)
-  WejSensorState sensor_state;
-  bool sensor_reliable;
-  int sensor_raw;          // raw ADC / reading for diagnostics
-  float sensor_value_norm; // optional normalized value (0..1) for diagnostics
-
-  // Inductive proximity sensor evidence (independent of camera)
-  // L12A3-style NPN sensors: do NOT assume output voltage is GPIO-safe.
-  WejInductiveState inductive_state;
-  bool inductive_reliable;
-  int inductive_raw;       // raw digital/diagnostic reading
 } WejInputs;
 
 typedef struct {
-  WejClass route_class;      // final route or WEJ_CLASS_UNKNOWN
+  WejClass route_class;
   WejDecisionStatus status;
-  const char* reason;        // static string for logging
-  bool safe_to_actuate;      // false for UNKNOWN / faults / disagreements
-  bool sensor_fault;         // true if any sensor reported fault
+  const char* reason;
+  bool safe_to_actuate;
 } WejDecision;
 
-// Configurable policy. Defaults enforce the approved raindrop moisture override
-// and fail closed when required moisture evidence is unavailable.
 typedef struct {
-  float confidence_threshold;            // below => UNKNOWN
-  float high_confidence_threshold;       // used when sensor is unreliable
-
-  // When true, a reliable raindrop reading overrides only the model's Wet/Dry
-  // moisture class. Metal and Plastic never consult moisture state.
-  bool raindrop_overrides_moisture_class;
-  // Used only when the override above is disabled: camera/raindrop disagreement.
-  bool allow_camera_wet_when_sensor_dry;
-  bool allow_camera_dry_when_sensor_wet;
-
-  // When raindrop sensor is UNKNOWN/FAULT:
-  // true  => allow AI-only decision if confidence >= high_confidence_threshold
-  // false => UNKNOWN (safest)
-  bool allow_ai_only_when_raindrop_unreliable;
-
-  // Inductive sensor policies (supplementary metal evidence).
-  // false => UNKNOWN on disagreement (safe default)
-  bool allow_camera_metal_when_inductive_no_metal;
-  bool allow_camera_non_metal_when_inductive_detects_metal;
-
-  // When inductive sensor is UNKNOWN/FAULT:
-  // true  => allow AI-only decision if confidence >= high_confidence_threshold
-  // false => UNKNOWN
-  bool allow_ai_only_when_inductive_unreliable;
-
-  // If true, inductive sensor is used in decision. If false, it is ignored
-  // (useful when sensor is not installed/calibrated yet).
-  bool inductive_sensor_enabled;
+  float confidence_threshold;
 } WejDecisionPolicy;
 
 WejDecisionPolicy wej_default_decision_policy(void);
 WejDecision wej_decide(const WejInputs* inputs, const WejDecisionPolicy* policy);
 const char* wej_class_name(WejClass cls);
-const char* wej_sensor_state_name(WejSensorState state);
-const char* wej_inductive_state_name(WejInductiveState state);
 const char* wej_decision_status_name(WejDecisionStatus status);
 
 #endif  // WALL_E_JUNIOR_CLASSIFICATION_LOGIC_H

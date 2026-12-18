@@ -1,12 +1,12 @@
 # ESP32-CAM firmware (ESP-IDF)
 
-This is an independent ESP-IDF application for a separate ESP32-CAM board. It captures raw RGB565 frames and sends them to the existing ESP32-S3 over the shared `CAMERA_LINK_PROTOCOL`. It does not classify objects or control motors/servos; preprocessing, inference, sensor fusion, and robot policy stay on the S3.
+This is an independent ESP-IDF application for a separate ESP32-CAM board. It captures raw RGB565 frames and sends them to the existing ESP32-S3 over the shared `CAMERA_LINK_PROTOCOL`. It does not classify objects or control motors/servos; image preprocessing, model inference and AI-only waste-category policy stay on the S3.
 
 ## Confidence and hardware assumptions
 
 - Board labels seen in photos: `ESP32-CAM`, `V1.0.1`, `ESP-32S`; camera-flex marking `RHYX M21-45`.
 - Exact board schematic, sensor silicon identity, and DVP wiring remain **unverified**. `GC2145` is only a driver candidate. The standard AI-Thinker-compatible DVP map is centralized in `main/config/camera_board_config.h` and clearly marked unverified/easy to replace.
-- UART TX/RX have **no assigned GPIOs** (`-1`); UART is intentionally disabled until physical wiring is confirmed. GPIO13 TX / GPIO14 RX are merely candidates in that same config file.
+- ESP32-CAM UART TX/RX have **no assigned GPIOs** (`-1`); the confirmed S3 endpoint is RX GPIO17 / TX GPIO18. CAM pins remain unset until the actual board routing and camera-bus conflicts are verified.
 - No successful build, flash, camera capture, or physical transfer is claimed. Confirm the actual pinout/sensor, UART wiring, and power/ground before enabling the link.
 
 ## Toolchain / build
@@ -24,9 +24,9 @@ idf.py -p <CAMERA_PORT> flash monitor
 
 Camera init reports GPIO/config, driver, sensor-handle and PSRAM status. It requests QVGA RGB565, one frame buffer, and uses PSRAM when available; the capture path checks dimensions, pixel format, length, and releases every frame buffer. Actual support depends on the unidentified sensor/driver combination. There is no silent conversion or model preprocessing on this board.
 
-## UART wiring (not yet authorized/confirmed)
+## UART wiring (CAM endpoint not yet assigned)
 
-Only after confirming the actual board pinout, wire common ground and crossed 3.3 V UART signals: **camera TX -> S3 RX**, **camera RX <- S3 TX**. Do not connect 5 V UART signals. Set `WEJ_CAM_UART_TX_GPIO` and `WEJ_CAM_UART_RX_GPIO` in `main/config/camera_board_config.h` to verified, safe GPIOs on both boards. Do not rely on the GPIO13/14 proposal without checking the carrier/SD-card use and actual board layout. Both endpoints are configured for 921600 baud, 8-N-1, no hardware flow control; no wire-level link test has been run.
+The S3 mapping is confirmed as RX GPIO17 and TX GPIO18. After verifying the actual ESP32-CAM board's available pins and DVP/SD conflicts, configure only its verified TX/RX in `main/config/camera_board_config.h`. Cross the signals: **CAM TX -> S3 RX GPIO17**, **CAM RX <- S3 TX GPIO18**. Share ground and use compatible 3.3 V UART logic; do not connect 5 V UART signals. Do not infer CAM GPIO numbers from a candidate profile. Both endpoints use 921600 baud, 8-N-1, no hardware flow control; no wire-level link test has been run.
 
 ## Wire protocol and receiver compatibility
 

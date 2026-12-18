@@ -15,19 +15,12 @@ IMPORTANT PROJECT NOTES (read before training):
   default/expected project taxonomy is the 4 classes above.
 - The CAMERA + AI MODEL must visually identify ALL FOUR categories.
   Wet vs Dry is a visual classification task learned from images.
-- The RAINDROP SENSOR is a supporting wetness-evidence input only.
-  It must NOT replace camera wet/dry classification and must NOT be the
-  sole wet/dry decider. It detects water on its exposed plate, not the
-  moisture content of the whole waste item.
-- Keep these independent:
-    - Camera AI prediction + confidence scores
-    - Raindrop sensor reading + calibrated wetness state + reliability
-- Final routing is made by a CONFIGURABLE decision layer that combines
-  those inputs. Do NOT hardcode arbitrary priority rules for camera/sensor
-  disagreement (e.g. camera says Dry, sensor says wet). Disagreement must
-  be handled by configurable rules and may produce UNKNOWN.
-- Unknown / low-confidence / unreliable-sensor cases must NOT be forced
-  into a class. The safe default is NO ACTUATION.
+- Runtime waste categories are determined only by the camera image and AI model
+  output/confidence. No sensor state is a classification input or override.
+- RCWL is used only to trigger motion cycles; ultrasonic measurements are only
+  used for partition fill. Neither affects a predicted category.
+- Unknown, invalid, or low-confidence model results must not be forced into a
+  class. The safe default is NO ACTUATION.
 - Preprocessing settings here must match ESP32_FIRMWARE/config/model_config.h.
 """
 

@@ -14,9 +14,9 @@
 #define WEJ_PAN_HOME_SETTLE_MS       800U
 #define WEJ_STARTUP_SERVO_SETTLE_MS  800U
 
-// RCWL-0516 reports movement, not continued presence or object removal.
-// A new event is accepted only after a quiet interval AND a stable low signal.
-// No objects are queued while any cycle state is active.
+// RCWL-0516 is exclusively a motion trigger, not an object classifier or
+// continued-presence/removal sensor. A new event is accepted only after a quiet
+// interval AND stable-low input. No objects are queued while a cycle is active.
 
 #define WEJ_PARTITION_SENSOR_COUNT        4U
 #define WEJ_ULTRASONIC_SAMPLES            5U

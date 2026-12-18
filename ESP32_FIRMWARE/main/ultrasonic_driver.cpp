@@ -19,14 +19,9 @@ const int kEcho[WEJ_PARTITION_SENSOR_COUNT] = {
     WEJ_GPIO_PARTITION_1_ECHO, WEJ_GPIO_PARTITION_2_ECHO,
     WEJ_GPIO_PARTITION_3_ECHO, WEJ_GPIO_PARTITION_4_ECHO};
 
-bool sensor_configured(unsigned i) {
-  return kTrig[i] >= 0 && kEcho[i] >= 0;
-}
-
 bool valid_pin_map() {
   unsigned configured = 0;
   for (unsigned i = 0; i < WEJ_PARTITION_SENSOR_COUNT; ++i) {
-    if (kTrig[i] == -1 && kEcho[i] == -1) continue; // physically unwired channel
     if (kTrig[i] < 0 || kEcho[i] < 0 || kTrig[i] >= 64 || kEcho[i] >= 64 ||
         kTrig[i] == kEcho[i]) return false;
     ++configured;
@@ -35,7 +30,7 @@ bool valid_pin_map() {
           kEcho[i] == kTrig[j] || kEcho[i] == kEcho[j]) return false;
     }
   }
-  return configured > 0;
+  return configured == WEJ_PARTITION_SENSOR_COUNT;
 }
 
 uint16_t measure_cm(unsigned i) {
@@ -63,7 +58,6 @@ bool wej_ultrasonic_init(void) {
 #if defined(ESP_PLATFORM)
   if (!valid_pin_map()) return false;
   for (unsigned i = 0; i < WEJ_PARTITION_SENSOR_COUNT; ++i) {
-    if (!sensor_configured(i)) continue;
     gpio_config_t out{};
     out.pin_bit_mask = 1ULL << kTrig[i]; out.mode = GPIO_MODE_OUTPUT;
     out.pull_up_en = GPIO_PULLUP_DISABLE; out.pull_down_en = GPIO_PULLDOWN_DISABLE;
@@ -88,7 +82,6 @@ bool wej_ultrasonic_read_all(WejFillReading readings[WEJ_PARTITION_SENSOR_COUNT]
 #if defined(ESP_PLATFORM)
   if (!g_ready) return false;
   for (unsigned sensor = 0; sensor < WEJ_PARTITION_SENSOR_COUNT; ++sensor) {
-    if (!sensor_configured(sensor)) continue; // never count unconnected channels
     uint16_t samples[WEJ_ULTRASONIC_SAMPLES]{};
     for (unsigned n = 0; n < WEJ_ULTRASONIC_SAMPLES; ++n) {
       samples[n] = measure_cm(sensor);

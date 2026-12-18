@@ -1,9 +1,10 @@
 #ifndef WALL_E_JUNIOR_SERVO_CONFIG_H
 #define WALL_E_JUNIOR_SERVO_CONFIG_H
 
-// Two sorting servos from the supplied mechanism simulation. Simulation speed
+// Exactly two installed MG90S servos: Pan and Tilt. Simulation speed
 // (220 deg/s) is NOT a verified physical MG90S speed; use settle delays in
 // master_config.h and calibrate under the real load.
+#define WEJ_SERVO_COUNT          2U // exactly Pan and Tilt
 #define WEJ_SERVO_FREQ_HZ       50U
 #define WEJ_SERVO_MIN_PULSE_US  500U
 #define WEJ_SERVO_MAX_PULSE_US 2500U

@@ -135,6 +135,7 @@ static void test_missing_servo_feedback_blocks_standby() {
 static void test_mapping_and_low_confidence() {
   assert(wej_destination_for_class(WEJ_CLASS_WET)==WEJ_ROUTE_WET_ORGANIC);
   assert(wej_destination_for_class(WEJ_CLASS_PLASTIC)==WEJ_ROUTE_DRY_PLASTIC);
+  // Existing dataset policy groups Glass into the model's Metal material class.
   assert(wej_destination_for_class(WEJ_CLASS_METAL)==WEJ_ROUTE_METAL);
   // The dataset's `dry` class is not itself a Paper/Other destination label.
   assert(wej_destination_for_class(WEJ_CLASS_DRY)==WEJ_ROUTE_INVALID);

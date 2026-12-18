@@ -37,3 +37,14 @@ FLAGS=(-std=c++17 -Wall -Wextra -Werror -pedantic)
   "$ROOT/ESP32_FIRMWARE/main/ultrasonic_controller.cpp" \
   -o "$OUT/test_ultrasonic_controller"
 "$OUT/test_ultrasonic_controller"
+
+"$CXX" "${FLAGS[@]}" \
+  "$ROOT/ESP32_FIRMWARE/tests/test_classification_logic.cpp" \
+  "$ROOT/ESP32_FIRMWARE/main/classification_logic.cpp" \
+  -o "$OUT/test_classification_logic"
+"$OUT/test_classification_logic"
+
+"$CXX" "${FLAGS[@]}" \
+  "$ROOT/ESP32_FIRMWARE/tests/test_gpio_config.cpp" \
+  -o "$OUT/test_gpio_config"
+"$OUT/test_gpio_config"

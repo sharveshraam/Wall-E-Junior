@@ -1,45 +1,43 @@
-# Firmware deployment status and bring-up
+# Wall-E Junior deployment status and bring-up
 
-The repository contains three complementary software areas: ESP32-S3 Master Brain (`ESP32_FIRMWARE/`), ESP32-CAM frame sender (`ESP32_CAM_FIRMWARE/`), and a portable Arduino D7 movement-request receiver adapter (`ARDUINO_ROVER/`). The S3 owns local AI/classification, its sorting state machine, post-sort partition fill checks, OLED callback, and the gated rover-request output. The camera sends raw frames over the shared UART protocol; it does not classify or command motors. The Arduino directory does not contain a rover sketch or movement state machine.
+The assembly uses one ESP32-S3 Master Brain, one separate ESP32-CAM, two MG90S Pan/Tilt servos, four HC-SR04 partition sensors, one RCWL-0516 motion trigger, one OLED, and an Arduino UNO that owns motor control. Raindrop/inductive sensors and Servo 3/4 are removed/not installed. Waste categories come only from camera input plus the S3 model. The S3 does not implement motor control.
 
-**Not deployment-ready:** ESP-IDF and Arduino target builds have not been completed in this environment; no physical board behavior is validated. GPIO40 is the owner-specified S3 movement-request output, while the other S3 peripheral pins remain unassigned (`-1`). Camera DVP GPIO values are only an explicitly unverified candidate profile, and both camera UART pins are unassigned. OLED backend remains disabled, HC-SR04 sensor GPIO pairs are unassigned, and servo-position feedback is unavailable. The checked-in actuation defaults remain safe (`WEJ_DEBUG_NO_ACTUATION=1`, `WEJ_ENABLE_ACTUATION=0`).
+The existing separate request interface is GPIO40 → UNO D7. It is a request pulse, not a motor-controller signal; keep its safe default LOW. GPIO40 is JTAG-capable and must be checked against the physical carrier/debug setup. The ESP32-CAM side's UART GPIOs are still unassigned.
 
-## Ultrasonic full-event behavior
+## Confirmed S3 GPIO map
 
-The four HC-SR04 partition channels are sampled only in the normal-mode post-sort sweep, not continuously; AI diagnostic mode never initializes or samples them. Unassigned channels and invalid samples do not count. Any one configured channel reporting three consecutive valid readings <=1 cm raises the latched `PARTITION_FULL` event. That same event requests exactly `Full` through the asynchronous display callback and calls the GPIO40 pulse adapter. If the safe build gates are explicitly enabled after owner review, the output is active HIGH for 250 ms and returns LOW. Further requests are suppressed while the event remains latched; re-arm requires three consecutive valid readings in 22–24 cm for every partition latched in that event. No reliable 1 cm physical HC-SR04 performance or OLED output is claimed.
+- Pan 5; Tilt 6; RCWL OUT 7.
+- OLED SDA 8; OLED SCL 9.
+- HC-SR04 1 TRIG/ECHO 10/11; sensor 2 12/13; sensor 3 14/15; sensor 4 16/21.
+- S3 camera UART RX/TX 17/18. Wire S3 TX18 → CAM RX and CAM TX → S3 RX17 only after verifying actual CAM pins; common ground and compatible 3.3 V UART logic are required.
 
-The Arduino receiver accepts one rising edge, ignores requests while its real movement-busy input is true, and rearms only after observing LOW and movement completion. It is an adapter only: connect it to a supplied real rover controller; do not add guessed motor commands.
+## Safety and hardware dependencies
 
-## Target build and flash commands
+- HC-SR04 ECHO is typically 5 V: level-shift/divide all ECHO signals to <=3.3 V before S3 inputs. Never connect raw typical ECHO directly.
+- Verify exact S3 carrier GPIO exposure, GPIO40/JTAG coexistence, RCWL output voltage, OLED controller/address/logic, servo supply and feedback, and camera-side UART pins.
+- Keep `WEJ_DEBUG_NO_ACTUATION=1`, `WEJ_ENABLE_ACTUATION=0`, and `WEJ_AI_DIAGNOSTIC_MODE=1` unchanged until a complete hardware/safety review authorizes otherwise.
+- UNO motor-control wiring and software belong to the UNO project. Integrate the existing receiver adapter with the real nonblocking movement controller and busy signal; do not add guessed S3 motor outputs.
 
-The toolchains were unavailable during the final audit (`idf.py`, `arduino-cli`, and PlatformIO are not installed). Install the documented versions and dependencies before attempting the following. Hardware configuration must be verified before any flash/connection:
+## Build commands
+
+With the documented ESP-IDF installation:
 
 ```sh
 cd ESP32_FIRMWARE
 idf.py set-target esp32s3
 idf.py build
-idf.py -p <S3_PORT> flash monitor
 ```
 
-```sh
-cd ESP32_CAM_FIRMWARE
-idf.py set-target esp32
-idf.py build
-idf.py -p <CAMERA_PORT> flash monitor
-```
+The separate camera project has its own ESP-IDF build. Build/flash success does not verify physical connectivity or authorize actuation. The repository does not contain the complete UNO motor-control sketch; the portable receiver host test is not an Arduino-core build.
 
-The Arduino target cannot be built from this repository alone: first integrate `ARDUINO_ROVER/movement_request_receiver.*` into the actual rover sketch, connect its accepted-edge result and busy state to the real movement state machine, then build and flash with that board's installed Arduino core. The portable C++ host test is not an Arduino-core build.
+## Bring-up order
 
-## Pre-deployment checklist
+1. Inspect the exact ESP32-S3 carrier/module and ESP32-CAM board/sensor; verify assigned S3 pin exposure and CAM UART availability.
+2. Run the safe-default S3 diagnostic, check PSRAM/model/self-test, and keep movement request LOW.
+3. Verify power/current/grounding and safe sensor voltage levels; validate HC-SR04 ECHO shifting before connection.
+4. Test camera transfer with crossed UART lines (S3 TX18→CAM RX, CAM TX→S3 RX17), compatible logic and common ground.
+5. Validate RCWL only as motion input, ultrasonic only as post-sort fill monitoring, and OLED only after controller/electrical identification.
+6. Verify two servo supplies, mechanics, stops and position feedback. Integrate GPIO40/D7 with the actual UNO motion state machine.
+7. Have the owner review full electrical/mechanical safety before considering physical actuation.
 
-1. Confirm exact revisions/schematics for the ESP32-S3 carrier, ESP32-CAM/sensor, and Arduino board. Verify all candidate pins and conflicts; configure only verified assignments.
-2. Obtain the real Arduino rover sketch/state machine and identify its nonblocking start entry point and busy flag; integrate the receiver adapter without duplicating motor logic.
-3. Verify battery/BMS, fusing, current ratings, DC motor and servo supplies, regulator margins, common ground, and emergency disconnect. Keep actuation gates unchanged during wiring checks.
-4. Verify GPIO40→D7 voltage compatibility, input LOW behavior at reset, and common ground. Measure active-HIGH pulse duration and LOW return with an instrument before connecting powered motors.
-5. Connect only configured HC-SR04s after confirming Echo level shifting to <=3.3 V; map each sensor to a partition and test range/repeatability (especially near 1 cm) with the mechanism safe.
-6. Identify the OLED controller, resolution, voltage, logic, address, and interface; configure a matching display backend and test `Full` plus restore behavior.
-7. Identify the ESP32-CAM sensor and confirm DVP mapping. Assign safe crossed 3.3 V UART pins on both boards; then build both ESP-IDF apps and test link before inference integration.
-8. Add/verify servo-position feedback and mechanical limits. Keep motors disconnected or wheels lifted for initial tests; use current-limited supplies and record measured behavior.
-9. Only after all checks pass, have the project owner review any explicit actuation-gate change. A successful compile or API return is not proof of physical operation.
-
-For the complete architecture and test commands, see the root [`README.md`](../README.md), [`ESP32_FIRMWARE/README.md`](../ESP32_FIRMWARE/README.md), and [`DOCUMENTATION/hardware_requirements.md`](../DOCUMENTATION/hardware_requirements.md).
+No ESP32-S3/ESP32-CAM target build, physical camera link, sensor measurement, display output, servo movement, UNO motor movement or complete sorting cycle is claimed until separately observed and recorded.

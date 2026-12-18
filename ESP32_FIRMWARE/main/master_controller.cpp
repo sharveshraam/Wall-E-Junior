@@ -113,10 +113,10 @@ void update_partition_full_latch(WejMasterController* c) {
 } // namespace
 
 WejDestination wej_destination_for_class(WejClass c) {
-  // Preserve model indices, but do not infer a Paper/Other destination from
-  // `dry`: RealWaste's moisture labels are weak material proxies and the
-  // merged training labels are heterogeneous. Keep dry unmapped until the
-  // product policy explicitly approves this destination mapping.
+  // Preserve model indices and established material destinations. The dataset
+  // maps Glass with Metal, so the model's METAL category uses the existing
+  // Metal route for both. Do not infer Paper/Other from `dry`; keep it unmapped
+  // until the product policy explicitly approves that destination mapping.
   switch (c) {
     case WEJ_CLASS_WET: return WEJ_ROUTE_WET_ORGANIC;
     case WEJ_CLASS_PLASTIC: return WEJ_ROUTE_DRY_PLASTIC;

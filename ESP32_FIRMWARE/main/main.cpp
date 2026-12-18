@@ -19,9 +19,7 @@
 #include "ai_classifier.h"
 #include "camera.h"
 #include "diagnostic_mode.h"
-#include "inductive_sensor.h"
 #include "oled_display.h"
-#include "raindrop_sensor.h"
 #include "rover_request_signal.h"
 #include "servo_controller.h"
 #include "ultrasonic_driver.h"
@@ -36,6 +34,7 @@ QueueHandle_t g_display_queue = nullptr;
 static bool pins_configured() {
   const int pins[] = {
     WEJ_GPIO_SERVO_PAN, WEJ_GPIO_SERVO_TILT, WEJ_GPIO_RCWL_INPUT,
+    WEJ_GPIO_OLED_SDA, WEJ_GPIO_OLED_SCL,
     WEJ_GPIO_CAMERA_UART_TX, WEJ_GPIO_CAMERA_UART_RX,
     WEJ_GPIO_PARTITION_1_TRIG, WEJ_GPIO_PARTITION_1_ECHO,
     WEJ_GPIO_PARTITION_2_TRIG, WEJ_GPIO_PARTITION_2_ECHO,
@@ -46,13 +45,17 @@ static bool pins_configured() {
   const int required[] = {
     WEJ_GPIO_SERVO_PAN, WEJ_GPIO_SERVO_TILT, WEJ_GPIO_RCWL_INPUT,
     WEJ_GPIO_CAMERA_UART_TX, WEJ_GPIO_CAMERA_UART_RX,
+    WEJ_GPIO_PARTITION_1_TRIG, WEJ_GPIO_PARTITION_1_ECHO,
+    WEJ_GPIO_PARTITION_2_TRIG, WEJ_GPIO_PARTITION_2_ECHO,
+    WEJ_GPIO_PARTITION_3_TRIG, WEJ_GPIO_PARTITION_3_ECHO,
+    WEJ_GPIO_PARTITION_4_TRIG, WEJ_GPIO_PARTITION_4_ECHO,
     WEJ_GPIO_ROVER_MOVE_REQUEST
   };
   for (unsigned i = 0; i < sizeof(required) / sizeof(required[0]); ++i)
     if (required[i] < 0) return false;
   for (unsigned i = 0; i < sizeof(pins) / sizeof(pins[0]); ++i) {
-    if (pins[i] < -1) return false;
-    if (pins[i] == -1) continue; // optional partition channels may be unwired
+    if (pins[i] < -1 || pins[i] >= GPIO_NUM_MAX) return false;
+    if (pins[i] == -1) continue; // OLED backend remains optional
     for (unsigned j = i + 1; j < sizeof(pins) / sizeof(pins[0]); ++j)
       if (pins[i] == pins[j]) return false;
   }
@@ -136,13 +139,6 @@ static bool init_hardware() {
                 wej_camera_error_name(wej_camera_last_error()));
     return false;
   }
-  // These modules are wired/calibrated only when their hardware profile is
-  // verified. Their unavailable state is diagnostic; it does not fake readings.
-  const bool moisture_ready = wej_raindrop_init();
-  const bool inductive_ready = wej_inductive_init();
-  std::printf("[startup] raindrop=%s inductive=%s (unavailable means UNKNOWN)\n",
-              moisture_ready ? "ready" : "NOT CONNECTED/NOT CALIBRATED",
-              inductive_ready ? "ready" : "NOT CONNECTED/NOT CALIBRATED");
   if (!wej_ultrasonic_init()) {
     std::printf("[startup] no usable partition ultrasonic sensors; standby prohibited\n");
     return false;
@@ -178,29 +174,24 @@ static bool diagnostic_run_classifier_selftest(void*) {
 static void diagnostic_report_peripheral(void*, WejDiagnosticPeripheral peripheral) {
   switch (peripheral) {
     case WEJ_DIAG_CAMERA_UART:
-      std::printf("[diagnostic] camera UART unavailable/not initialized: TX GPIO%d RX GPIO%d; wiring is unverified\n",
+      std::printf("[diagnostic] camera UART not initialized in AI-only mode: S3 TX GPIO%d -> CAM RX; S3 RX GPIO%d <- CAM TX; CAM pins/wiring unverified\n",
                   WEJ_GPIO_CAMERA_UART_TX, WEJ_GPIO_CAMERA_UART_RX);
       break;
     case WEJ_DIAG_RCWL:
-      std::printf("[diagnostic] RCWL trigger unavailable/not initialized: GPIO%d\n",
+      std::printf("[diagnostic] RCWL motion input not initialized in AI-only mode: GPIO%d; motion sensing not active\n",
                   WEJ_GPIO_RCWL_INPUT);
       break;
-    case WEJ_DIAG_RAINDROP:
-      std::printf("[diagnostic] raindrop sensor unavailable: driver is unimplemented/un-calibrated; not initialized\n");
-      break;
-    case WEJ_DIAG_INDUCTIVE:
-      std::printf("[diagnostic] inductive sensor unavailable: driver is unimplemented/un-calibrated; not initialized\n");
-      break;
     case WEJ_DIAG_SERVO_PAN:
-      std::printf("[diagnostic] pan servo unavailable/not initialized: GPIO%d; actuation gates remain disabled\n",
+      std::printf("[diagnostic] Pan servo not initialized in AI-only mode: GPIO%d; actuation gates remain disabled\n",
                   WEJ_GPIO_SERVO_PAN);
       break;
     case WEJ_DIAG_SERVO_TILT:
-      std::printf("[diagnostic] tilt servo unavailable/not initialized: GPIO%d; actuation gates remain disabled\n",
+      std::printf("[diagnostic] Tilt servo not initialized in AI-only mode: GPIO%d; actuation gates remain disabled\n",
                   WEJ_GPIO_SERVO_TILT);
       break;
     case WEJ_DIAG_OLED:
-      std::printf("[diagnostic] OLED unavailable/not initialized: driver configured=%d backend_ssd1306=%d\n",
+      std::printf("[diagnostic] OLED not initialized in AI-only mode: SDA GPIO%d SCL GPIO%d; controller/backend verified=%d/%d\n",
+                  WEJ_GPIO_OLED_SDA, WEJ_GPIO_OLED_SCL,
                   WEJ_DISPLAY_DRIVER_CONFIGURED, WEJ_DISPLAY_BACKEND_SSD1306);
       break;
     case WEJ_DIAG_PARTITION_1:
@@ -214,7 +205,7 @@ static void diagnostic_report_peripheral(void*, WejDiagnosticPeripheral peripher
           WEJ_GPIO_PARTITION_1_ECHO, WEJ_GPIO_PARTITION_2_ECHO,
           WEJ_GPIO_PARTITION_3_ECHO, WEJ_GPIO_PARTITION_4_ECHO};
       const unsigned index = static_cast<unsigned>(peripheral - WEJ_DIAG_PARTITION_1);
-      std::printf("[diagnostic] HC-SR04 partition %u unavailable/not initialized: TRIG GPIO%d ECHO GPIO%d; wiring unverified\n",
+      std::printf("[diagnostic] HC-SR04 partition %u not initialized in AI-only mode: TRIG GPIO%d ECHO GPIO%d; physical wiring/ECHO level shifting unverified\n",
                   index + 1U, trig[index], echo[index]);
       break;
     }
@@ -271,31 +262,17 @@ static WejClassification capture_and_classify() {
     return result;
   }
 
-  const WejSensorReading moisture = wej_raindrop_read();
-  const WejInductiveReading inductive = wej_inductive_read();
-  WejInputs inputs{};
-  inputs.predicted_class = static_cast<WejClass>(result.model_class);
-  inputs.confidence = result.confidence;
-  inputs.sensor_state = moisture.state;
-  inputs.sensor_reliable = moisture.ok && moisture.reliable;
-  inputs.sensor_raw = moisture.raw_adc;
-  inputs.sensor_value_norm = 0.0f; // no calibrated normalization is claimed
-  inputs.inductive_state = inductive.state;
-  inputs.inductive_reliable = inductive.ok && inductive.reliable;
-  inputs.inductive_raw = inductive.raw_level;
+  // Only the validated camera-derived model class and confidence enter category
+  // policy. RCWL is the motion trigger only; fill ultrasonics are read later and
+  // cannot override classification.
+  const WejInputs inputs = {
+      static_cast<WejClass>(result.model_class), result.confidence};
   const WejDecisionPolicy policy = wej_default_decision_policy();
   const WejDecision decision = wej_decide(&inputs, &policy);
   if (decision.route_class == WEJ_CLASS_UNKNOWN || !decision.safe_to_actuate) {
-    result.status = decision.status == WEJ_DECISION_UNKNOWN_SENSOR_UNRELIABLE
-                        ? WEJ_CLASSIFY_SENSOR_UNAVAILABLE
-                        : WEJ_CLASSIFY_DECISION_UNKNOWN;
-    std::printf("[decision] UNKNOWN: %s (sensor_fault=%s)\n", decision.reason,
-                decision.sensor_fault ? "yes" : "no");
+    result.status = WEJ_CLASSIFY_DECISION_UNKNOWN;
+    std::printf("[decision] UNKNOWN: %s\n", decision.reason);
     return result;
-  }
-  if (decision.route_class != inputs.predicted_class) {
-    std::printf("[decision] raindrop overrode moisture class %u -> %u\n",
-                (unsigned)inputs.predicted_class, (unsigned)decision.route_class);
   }
   result.model_class = decision.route_class;
   return result;

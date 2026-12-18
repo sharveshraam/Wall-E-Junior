@@ -45,8 +45,7 @@ bool wej_cam_link_init(void) {
 #if defined(ESP_PLATFORM)
   if (WEJ_CAM_UART_TX_GPIO < 0 || WEJ_CAM_UART_RX_GPIO < 0) {
     g_status = WEJ_LINK_ERR_PINS_UNSET;
-    ESP_LOGW(kTag, "UART pins are intentionally unassigned. Candidate only: CAM TX=GPIO%d RX=GPIO%d; confirm wiring first.",
-             WEJ_CAM_UART_TX_CANDIDATE, WEJ_CAM_UART_RX_CANDIDATE);
+    ESP_LOGW(kTag, "UART pins are intentionally unassigned on the ESP32-CAM; verify board routing and cross-connect with S3 RX17/TX18 first.");
     return false;
   }
   if (!uart_pins_valid()) {

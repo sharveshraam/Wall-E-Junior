@@ -4,17 +4,13 @@
 // ---------------------------------------------------------------------------
 // BOARD CONFIGURATION — PARTIALLY CONFIRMED
 // ---------------------------------------------------------------------------
-// Confirmed:
-// - MCU: ESP32-S3-N16R8 (16 MB flash, 8 MB PSRAM)
-// - Arduino IDE installed on dev PC; ESP32 Arduino board package NOT installed yet
-// - Separate ESP32-CAM board for camera (not the same MCU)
-//
-// Still UNKNOWN / must confirm before flashing:
-// - Exact ESP32-S3-N16R8 board breakout variant and pinout
-// - GPIO assignments (all pins)
-// - Serial/UART wiring to ESP32-CAM
-// - Power rail wiring (12V NMC battery, regulators, grounds)
-// - LED/status pin (optional)
+// Confirmed hardware roles: ESP32-S3-N16R8 Master Brain, separate ESP32-CAM,
+// and Arduino UNO responsible for motor control. GPIO assignments are recorded
+// in gpio_config.h. Verify the exact S3 carrier's exposed nets before wiring.
+// Still requires physical/electrical validation: carrier/module revision,
+// crossed UART wiring and CAM-side UART pins, power rails/grounds, servo loads,
+// HC-SR04 ECHO level shifting, OLED electrical/controller details, and UNO input
+// compatibility for the existing movement-request interface.
 // ---------------------------------------------------------------------------
 
 #define WEJ_FIRMWARE_VERSION "0.1.0-dev"

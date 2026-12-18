@@ -26,13 +26,12 @@
 #define WEJ_CAM_PIN_HREF       23
 #define WEJ_CAM_PIN_PCLK       22
 
-// Candidate UART proposal only; leave disabled until the user confirms wiring.
-// If approved, suggested CAM UART1 pins are GPIO13 TX and GPIO14 RX (3.3 V logic).
+// CAM-side TX/RX GPIOs have not been specified. Do not infer them from a
+// board profile; leave unassigned until the actual camera-board routing is
+// checked against its DVP/SD resources and the cross-wired S3 endpoint.
 #define WEJ_CAM_UART_PORT_NUM  1
 #define WEJ_CAM_UART_TX_GPIO   (-1)
-#define WEJ_CAM_UART_RX_GPIO   (-1)
-#define WEJ_CAM_UART_TX_CANDIDATE 13
-#define WEJ_CAM_UART_RX_CANDIDATE 14
+#define WEJ_CAM_UART_RX_GPIO  (-1)
 #define WEJ_CAM_UART_BAUD      921600
 
 // RHYX M21-45 candidate output path: raw RGB565, no JPEG encoding assumed.
