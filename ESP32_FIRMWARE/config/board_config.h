@@ -22,6 +22,11 @@
 
 #define WEJ_SERIAL_BAUD 115200
 
+// Safe default: run only PSRAM/model diagnostics. Set to 0 to select the normal
+// Master Brain, which still fails closed unless all required hardware is ready.
+// Diagnostic mode never initializes sensors, camera, display or servo drivers.
+#define WEJ_AI_DIAGNOSTIC_MODE 1
+
 // Debug mode: when 1, actuators are NEVER moved. Commands are printed only.
 #define WEJ_DEBUG_NO_ACTUATION 1
 

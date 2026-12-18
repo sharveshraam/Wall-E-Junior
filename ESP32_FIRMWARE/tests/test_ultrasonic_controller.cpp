@@ -1,6 +1,7 @@
 #include <cassert>
 #include <cstdio>
-#include "../config/master_config.h"
+#include "../config/gpio_config.h"
+#include "../config/sensor_config.h"
 #include "../main/ultrasonic_controller.h"
 
 static WejFillReading evaluate(const uint16_t* samples, uint8_t count = 5) {
@@ -71,7 +72,13 @@ static void test_empty_clear_requires_three_consecutive_readings_near_23_cm() {
 }
 
 static void test_calibrated_full_threshold_is_one_cm() {
-  static_assert(WEJ_PARTITION_SENSOR_COUNT == 3U, "only three physical sensors are modeled");
+  static_assert(WEJ_PARTITION_SENSOR_COUNT == 4U, "all four physical sensors are modeled");
+  static_assert(WEJ_ULTRASONIC_COUNT == 4U, "four ultrasonic channels are configured");
+  static_assert(WEJ_GPIO_PARTITION_1_TRIG == -1 && WEJ_GPIO_PARTITION_1_ECHO == -1 &&
+                WEJ_GPIO_PARTITION_2_TRIG == -1 && WEJ_GPIO_PARTITION_2_ECHO == -1 &&
+                WEJ_GPIO_PARTITION_3_TRIG == -1 && WEJ_GPIO_PARTITION_3_ECHO == -1 &&
+                WEJ_GPIO_PARTITION_4_TRIG == -1 && WEJ_GPIO_PARTITION_4_ECHO == -1,
+                "do not assign sensor GPIOs before wiring is verified");
   static_assert(WEJ_BIN_EMPTY_DISTANCE_CM == 23U, "empty reference must be 23 cm");
   static_assert(WEJ_PARTITION_FULL_DISTANCE_CM == 1U, "full threshold must be 1 cm");
   static_assert(WEJ_PARTITION_FULL_STREAK_READINGS == 3U,

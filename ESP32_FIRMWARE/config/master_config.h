@@ -18,7 +18,7 @@
 // A new event is accepted only after a quiet interval AND a stable low signal.
 // No objects are queued while any cycle state is active.
 
-#define WEJ_PARTITION_SENSOR_COUNT        3U
+#define WEJ_PARTITION_SENSOR_COUNT        4U
 #define WEJ_ULTRASONIC_SAMPLES            5U
 #define WEJ_PARTITION_FULL_STREAK_READINGS 3U
 #define WEJ_PARTITION_EMPTY_STREAK_READINGS 3U

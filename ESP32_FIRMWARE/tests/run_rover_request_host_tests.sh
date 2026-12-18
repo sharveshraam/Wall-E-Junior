@@ -25,3 +25,15 @@ FLAGS=(-std=c++17 -Wall -Wextra -Werror -pedantic)
   "$ROOT/ESP32_FIRMWARE/main/ultrasonic_controller.cpp" \
   -o "$OUT/test_master_controller"
 "$OUT/test_master_controller"
+
+"$CXX" "${FLAGS[@]}" \
+  "$ROOT/ESP32_FIRMWARE/tests/test_diagnostic_mode.cpp" \
+  "$ROOT/ESP32_FIRMWARE/main/diagnostic_mode.cpp" \
+  -o "$OUT/test_diagnostic_mode"
+"$OUT/test_diagnostic_mode"
+
+"$CXX" "${FLAGS[@]}" \
+  "$ROOT/ESP32_FIRMWARE/tests/test_ultrasonic_controller.cpp" \
+  "$ROOT/ESP32_FIRMWARE/main/ultrasonic_controller.cpp" \
+  -o "$OUT/test_ultrasonic_controller"
+"$OUT/test_ultrasonic_controller"

@@ -117,6 +117,13 @@ static void test_decision_route_class_assigns_as_wej_class() {
   classification.model_class = decision.route_class;
   assert(classification.model_class == WEJ_CLASS_WET);
 }
+static void test_required_hardware_failure_blocks_normal_startup() {
+  Fake fake; fake.init_ok=false; f=&fake;
+  WejMasterOps ops=operations(); WejMasterController c{}; uint32_t now=0;
+  wej_master_start(&c,&ops,now);
+  assert(wej_master_state(&c)==WEJ_MASTER_NOT_READY);
+  assert(fake.servo.empty() && fake.captures==0 && fake.results==0);
+}
 static void test_missing_servo_feedback_blocks_standby() {
   Fake fake; fake.confirm_positions=false; f=&fake;
   WejMasterOps ops=operations(); WejMasterController c{}; uint32_t now=0;
@@ -245,12 +252,12 @@ static void test_one_partition_full_requests_once_and_rearms_only_when_empty() {
   trigger_and_wait_for_count(c,now,4);
   assert(fake.movement_requests==2);
 }
-static void test_multiple_partition_full_is_or_and_single_event() {
-  Fake fake; fake.full_sensor_mask=(1U << 0) | (1U << 2);
+static void test_fourth_partition_full_participates_in_or_event() {
+  Fake fake; fake.full_sensor_mask=(1U << 0) | (1U << 3);
   WejMasterController c{}; uint32_t now=0; prepare_standby(c,now,fake);
   trigger_and_wait_for_count(c,now,1);
   assert(fake.movement_requests==1);
-  assert(c.rover_full_partition_mask==((1U << 0) | (1U << 2)));
+  assert(c.rover_full_partition_mask==((1U << 0) | (1U << 3)));
 }
 static void test_invalid_partition_channels_do_not_request_rover() {
   Fake fake; fake.bins_ok=false; fake.full_sensor_mask=(1U << 0);
@@ -268,6 +275,7 @@ static void test_near_full_warning_does_not_request_rover() {
 }
 int main() {
   test_decision_route_class_assigns_as_wej_class();
+  test_required_hardware_failure_blocks_normal_startup();
   test_missing_servo_feedback_blocks_standby();
   test_mapping_and_low_confidence();
   test_dry_class_is_not_routed_to_paper_other();
@@ -278,7 +286,7 @@ int main() {
   test_busy_trigger_not_queued();
   test_invalid_ai_payload_is_failure();
   test_one_partition_full_requests_once_and_rearms_only_when_empty();
-  test_multiple_partition_full_is_or_and_single_event();
+  test_fourth_partition_full_participates_in_or_event();
   test_invalid_partition_channels_do_not_request_rover();
   test_near_full_warning_does_not_request_rover();
   std::puts("ALL MASTER CONTROLLER TESTS PASSED");

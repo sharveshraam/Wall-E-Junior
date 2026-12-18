@@ -18,13 +18,15 @@
 // required. This is the only newly assigned ESP32-S3 peripheral GPIO.
 #define WEJ_GPIO_ROVER_MOVE_REQUEST 40
 
-// Three physically confirmed partition sensors; actual ESP32-S3 pin wiring is
-// still unverified, so leave each pair unassigned until schematic confirmation.
+// Four physically inventoried partition sensors; actual ESP32-S3 pin wiring
+// is unverified, so leave all pairs unassigned until schematic confirmation.
 #define WEJ_GPIO_PARTITION_1_TRIG (-1)
 #define WEJ_GPIO_PARTITION_1_ECHO (-1)
 #define WEJ_GPIO_PARTITION_2_TRIG (-1)
 #define WEJ_GPIO_PARTITION_2_ECHO (-1)
 #define WEJ_GPIO_PARTITION_3_TRIG (-1)
 #define WEJ_GPIO_PARTITION_3_ECHO (-1)
+#define WEJ_GPIO_PARTITION_4_TRIG (-1)
+#define WEJ_GPIO_PARTITION_4_ECHO (-1)
 
 #endif // WALL_E_JUNIOR_GPIO_CONFIG_H

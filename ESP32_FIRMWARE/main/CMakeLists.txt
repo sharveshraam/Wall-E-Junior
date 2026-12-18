@@ -1,6 +1,7 @@
 idf_component_register(
   SRCS
     "main.cpp"
+    "diagnostic_mode.cpp"
     "master_controller.cpp"
     "ai_classifier.cpp"
     "trigger_controller.cpp"

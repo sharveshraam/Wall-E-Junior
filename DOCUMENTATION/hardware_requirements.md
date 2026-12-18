@@ -33,7 +33,7 @@
 - 4 × **MG90S** micro servos (total confirmed; sorting-mechanism assignment pending confirmation)
 
 ### Sensors / display
-- 3 × **HC-SR04** ultrasonic sensors
+- 4 × **HC-SR04** ultrasonic sensors
 - 1 × **Einstronic infrared obstacle sensor module** (IR) — https://einstronic.com/product/infrared-obstacle-sensor-module/
 - 1 × **Raindrop sensor module** (common type, separate detection plate + comparator board) — https://ai.thestempedia.com/example/introduction-to-raindrop-sensor/
 - 1 × **Inductive proximity sensor, LJ12A3... NPN** (exact variant/datasheet pending)
@@ -73,7 +73,7 @@ Do not wire GPIO40→D7 or finalize other pins/power until actual board variants
 | ESP32-CAM | 5V input typical (onboard regulator to 3.3V) | Confirm board variant; avoid powering from weak L298N 5V rail. |
 | 4 × MG90S servos | ~4.8–6 V supply; current peaks much higher than idle | Must use dedicated servo-capable 5–6V regulator/BEC; do NOT power from ESP32 3.3V/5V pin. |
 | L298N + 4 BO motors | Motor supply from battery/regulated motor rail | L298N has voltage drop and heating; confirm motor voltage rating. |
-| 3 × HC-SR04 | 5V VCC typical | Echo output is 5V — needs level shifting/divider to 3.3V before ESP32-S3 GPIO. |
+| 4 × HC-SR04 | 5V VCC typical | Echo output is 5V — needs level shifting/divider to 3.3V before ESP32-S3 GPIO. |
 | Raindrop module | 3.3V preferred for ESP32 ADC compatibility | If powered at 5V, AO/DO may exceed 3.3V — unsafe for ESP32-S3. |
 | IR obstacle sensor (Einstronic) | Verify module voltage (many 3.3–5V) | Verify output voltage before GPIO connection. |
 | Inductive LJ12A3 NPN | Typically 6–36V sensor supply | NPN open-collector output is NOT GPIO-safe by default; needs proper interface. |

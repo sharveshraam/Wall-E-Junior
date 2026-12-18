@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstring>
 #include "driver/gpio.h"
+#include "esp_heap_caps.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
@@ -17,6 +18,7 @@
 #include "../config/sensor_config.h"
 #include "ai_classifier.h"
 #include "camera.h"
+#include "diagnostic_mode.h"
 #include "inductive_sensor.h"
 #include "oled_display.h"
 #include "raindrop_sensor.h"
@@ -38,6 +40,7 @@ static bool pins_configured() {
     WEJ_GPIO_PARTITION_1_TRIG, WEJ_GPIO_PARTITION_1_ECHO,
     WEJ_GPIO_PARTITION_2_TRIG, WEJ_GPIO_PARTITION_2_ECHO,
     WEJ_GPIO_PARTITION_3_TRIG, WEJ_GPIO_PARTITION_3_ECHO,
+    WEJ_GPIO_PARTITION_4_TRIG, WEJ_GPIO_PARTITION_4_ECHO,
     WEJ_GPIO_ROVER_MOVE_REQUEST
   };
   const int required[] = {
@@ -58,6 +61,25 @@ static bool pins_configured() {
 
 static bool write_rover_request_level(bool high) {
   return gpio_set_level((gpio_num_t)WEJ_GPIO_ROVER_MOVE_REQUEST, high ? 1 : 0) == ESP_OK;
+}
+
+static bool initialize_rover_request_low() {
+  gpio_config_t rover_request_cfg = {};
+  rover_request_cfg.pin_bit_mask = 1ULL << WEJ_GPIO_ROVER_MOVE_REQUEST;
+  rover_request_cfg.mode = GPIO_MODE_OUTPUT;
+  rover_request_cfg.pull_up_en = GPIO_PULLUP_DISABLE;
+  rover_request_cfg.pull_down_en = GPIO_PULLDOWN_DISABLE;
+  rover_request_cfg.intr_type = GPIO_INTR_DISABLE;
+  if (gpio_config(&rover_request_cfg) != ESP_OK ||
+      !wej_rover_request_signal_init(&g_rover_request_signal,
+                                     write_rover_request_level)) {
+    std::printf("[startup] rover request GPIO init failed; keeping application fail-closed\n");
+    return false;
+  }
+  std::printf("[startup] rover request GPIO%d output LOW (safe gate=%s)\n",
+              WEJ_GPIO_ROVER_MOVE_REQUEST,
+              (WEJ_ENABLE_ACTUATION && !WEJ_DEBUG_NO_ACTUATION) ? "enabled" : "disabled");
+  return true;
 }
 
 static bool configure_motion_input(int pin) {
@@ -90,23 +112,8 @@ static bool request_rover_movement() {
 }
 
 static bool init_hardware() {
-  // Configure the externally connected movement request LOW before model or
-  // peripheral setup. This line can start a physical rover if HIGH.
-  gpio_config_t rover_request_cfg = {};
-  rover_request_cfg.pin_bit_mask = 1ULL << WEJ_GPIO_ROVER_MOVE_REQUEST;
-  rover_request_cfg.mode = GPIO_MODE_OUTPUT;
-  rover_request_cfg.pull_up_en = GPIO_PULLUP_DISABLE;
-  rover_request_cfg.pull_down_en = GPIO_PULLDOWN_DISABLE;
-  rover_request_cfg.intr_type = GPIO_INTR_DISABLE;
-  if (gpio_config(&rover_request_cfg) != ESP_OK ||
-      !wej_rover_request_signal_init(&g_rover_request_signal,
-                                     write_rover_request_level)) {
-    std::printf("[startup] rover request GPIO init failed; startup prohibited\n");
-    return false;
-  }
-  std::printf("[startup] rover request GPIO%d output LOW (safe gate=%s)\n",
-              WEJ_GPIO_ROVER_MOVE_REQUEST,
-              (WEJ_ENABLE_ACTUATION && !WEJ_DEBUG_NO_ACTUATION) ? "enabled" : "disabled");
+  // Normal production startup must establish the movement request LOW first.
+  if (!initialize_rover_request_low()) return false;
 
   // Initialize and exercise the real local model before any hardware interlock.
   // The known-image self-test never actuates a servo.
@@ -146,6 +153,95 @@ static bool init_hardware() {
   }
   return true;
 }
+
+#if WEJ_AI_DIAGNOSTIC_MODE
+static bool diagnostic_hold_rover_request_low(void*) {
+  return initialize_rover_request_low();
+}
+
+static bool diagnostic_psram_available(void*) {
+  const size_t total = heap_caps_get_total_size(MALLOC_CAP_SPIRAM);
+  const size_t free = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
+  std::printf("[diagnostic] PSRAM heap: total=%u free=%u bytes\n",
+              (unsigned)total, (unsigned)free);
+  return total > 0;
+}
+
+static bool diagnostic_initialize_model(void*) {
+  return wej_classifier_init();
+}
+
+static bool diagnostic_run_classifier_selftest(void*) {
+  return wej_classifier_known_image_selftest(0.05f);
+}
+
+static void diagnostic_report_peripheral(void*, WejDiagnosticPeripheral peripheral) {
+  switch (peripheral) {
+    case WEJ_DIAG_CAMERA_UART:
+      std::printf("[diagnostic] camera UART unavailable/not initialized: TX GPIO%d RX GPIO%d; wiring is unverified\n",
+                  WEJ_GPIO_CAMERA_UART_TX, WEJ_GPIO_CAMERA_UART_RX);
+      break;
+    case WEJ_DIAG_RCWL:
+      std::printf("[diagnostic] RCWL trigger unavailable/not initialized: GPIO%d\n",
+                  WEJ_GPIO_RCWL_INPUT);
+      break;
+    case WEJ_DIAG_RAINDROP:
+      std::printf("[diagnostic] raindrop sensor unavailable: driver is unimplemented/un-calibrated; not initialized\n");
+      break;
+    case WEJ_DIAG_INDUCTIVE:
+      std::printf("[diagnostic] inductive sensor unavailable: driver is unimplemented/un-calibrated; not initialized\n");
+      break;
+    case WEJ_DIAG_SERVO_PAN:
+      std::printf("[diagnostic] pan servo unavailable/not initialized: GPIO%d; actuation gates remain disabled\n",
+                  WEJ_GPIO_SERVO_PAN);
+      break;
+    case WEJ_DIAG_SERVO_TILT:
+      std::printf("[diagnostic] tilt servo unavailable/not initialized: GPIO%d; actuation gates remain disabled\n",
+                  WEJ_GPIO_SERVO_TILT);
+      break;
+    case WEJ_DIAG_OLED:
+      std::printf("[diagnostic] OLED unavailable/not initialized: driver configured=%d backend_ssd1306=%d\n",
+                  WEJ_DISPLAY_DRIVER_CONFIGURED, WEJ_DISPLAY_BACKEND_SSD1306);
+      break;
+    case WEJ_DIAG_PARTITION_1:
+    case WEJ_DIAG_PARTITION_2:
+    case WEJ_DIAG_PARTITION_3:
+    case WEJ_DIAG_PARTITION_4: {
+      const int trig[WEJ_PARTITION_SENSOR_COUNT] = {
+          WEJ_GPIO_PARTITION_1_TRIG, WEJ_GPIO_PARTITION_2_TRIG,
+          WEJ_GPIO_PARTITION_3_TRIG, WEJ_GPIO_PARTITION_4_TRIG};
+      const int echo[WEJ_PARTITION_SENSOR_COUNT] = {
+          WEJ_GPIO_PARTITION_1_ECHO, WEJ_GPIO_PARTITION_2_ECHO,
+          WEJ_GPIO_PARTITION_3_ECHO, WEJ_GPIO_PARTITION_4_ECHO};
+      const unsigned index = static_cast<unsigned>(peripheral - WEJ_DIAG_PARTITION_1);
+      std::printf("[diagnostic] HC-SR04 partition %u unavailable/not initialized: TRIG GPIO%d ECHO GPIO%d; wiring unverified\n",
+                  index + 1U, trig[index], echo[index]);
+      break;
+    }
+    case WEJ_DIAG_PERIPHERAL_COUNT:
+      break;
+  }
+}
+
+[[noreturn]] static void run_ai_diagnostic_mode() {
+  const WejAiDiagnosticOps ops = {
+      nullptr,
+      diagnostic_hold_rover_request_low,
+      diagnostic_psram_available,
+      diagnostic_initialize_model,
+      diagnostic_run_classifier_selftest,
+      diagnostic_report_peripheral};
+  const WejAiDiagnosticStatus status = wej_ai_diagnostic_start(&ops);
+  std::printf("[diagnostic] request_low=%s psram=%s model=%s classifier_selftest=%s\n",
+              status.rover_request_low ? "OK" : "FAILED",
+              status.psram_available ? "OK" : "UNAVAILABLE",
+              status.model_initialized ? "OK" : "FAILED/SKIPPED",
+              status.classifier_selftest_passed ? "PASS" : "FAIL/SKIPPED");
+  std::printf("[diagnostic] AI-only mode active; normal controller and peripherals are not started\n");
+  for (;;) vTaskDelay(pdMS_TO_TICKS(1000));
+}
+#endif
+
 static bool read_motion(bool* active) {
   if (!active || WEJ_GPIO_RCWL_INPUT < 0) return false;
   const int level = gpio_get_level((gpio_num_t)WEJ_GPIO_RCWL_INPUT);
@@ -279,6 +375,10 @@ static void cycle_result(bool success, WejDestination destination, float confide
 } // namespace
 
 extern "C" void app_main(void) {
+#if WEJ_AI_DIAGNOSTIC_MODE
+  run_ai_diagnostic_mode();
+#endif
+
   // Optional peripheral task; all display I/O and retry delays stay off the
   // inference/control loop. The unverified panel backend remains disabled.
   start_display_task();

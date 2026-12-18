@@ -15,8 +15,10 @@ The shared camera protocol is in `CAMERA_LINK_PROTOCOL/`. Detailed implementatio
 
 ## Current software workflow
 
+The steps below describe the normal Master Brain path after explicitly setting `WEJ_AI_DIAGNOSTIC_MODE=0`. The checked-in default is AI-only diagnostic mode, which keeps the rover request LOW and does not start the workflow below.
+
 1. The S3 state machine waits for a debounced RCWL-0516 motion edge, captures/classifies an item, and only routes valid, mapped decisions. Busy triggers are discarded. `dry` remains unmapped rather than being guessed as Paper/Other.
-2. After the servo sequence returns to rest and position confirmation succeeds, the S3 performs a **post-sort** ultrasonic sweep; this is not continuous background monitoring. Three configured HC-SR04 partition channels are represented. Unassigned channels are skipped and invalid measurements do not count.
+2. After the servo sequence returns to rest and position confirmation succeeds, the S3 performs a **post-sort** ultrasonic sweep; this is not continuous background monitoring. Four HC-SR04 partition channels are represented. Their eight GPIO assignments remain `-1`; unassigned channels are skipped and invalid measurements do not count.
 3. Any one valid channel reporting **three consecutive readings ≤1 cm** raises a latched `PARTITION_FULL` event. That same controller event requests the exact display text `Full` through the existing asynchronous display path and requests the existing GPIO40 rover pulse. Repeated requests are suppressed while the affected partition remains latched. A partition clears only after **three consecutive valid readings in 22–24 cm** (23 cm reference ±1 cm). HC-SR04 behavior at 1 cm has not been validated.
 4. The existing S3 signal adapter is active-HIGH for 250 ms, then LOW. The Arduino adapter accepts a rising edge once, ignores requests while moving, and re-arms after LOW and completion of movement. It must still be connected to a real rover state's start/busy signals.
 
@@ -24,12 +26,12 @@ The SSD1306 OLED backend is disabled by default because the nominal 1.6-inch pan
 
 ## Hardware inventory and assignment status
 
-Owner-recorded hardware: ESP32-S3-N16R8; separate ESP32-CAM plus ESP32-CAM-MB; 3 × HC-SR04; RCWL-0516 (verify final use); raindrop sensor; LJ12A3 NPN inductive sensor; Einstronic IR obstacle module; nominal 1.6-inch OLED; 4 × MG90S servos; L298N and 4 × BO motors; nominal 12 V NMC battery with current rating, cell configuration, capacity, BMS and wiring still to verify. See the hardware requirements document for power/electrical precautions.
+Owner-recorded hardware: ESP32-S3-N16R8; separate ESP32-CAM plus ESP32-CAM-MB; 4 × HC-SR04; RCWL-0516 (verify final use); raindrop sensor; LJ12A3 NPN inductive sensor; Einstronic IR obstacle module; nominal 1.6-inch OLED; 4 × MG90S servos; L298N and 4 × BO motors; nominal 12 V NMC battery with current rating, cell configuration, capacity, BMS and wiring still to verify. See the hardware requirements document for power/electrical precautions.
 
 | Interface | Current software assignment |
 |---|---|
 | S3 rover request | GPIO40 → Arduino D7; active HIGH; common ground and 3.3 V logic compatibility must be verified before connection. |
-| S3 pan/tilt servos, RCWL, camera UART, OLED I²C, and all three HC-SR04 TRIG/ECHO pairs | `-1` / unassigned in `ESP32_FIRMWARE/config/gpio_config.h`. No sensor or peripheral pin map is inferred. |
+| S3 pan/tilt servos, RCWL, camera UART, OLED I²C, and all four HC-SR04 TRIG/ECHO pairs | `-1` / unassigned in `ESP32_FIRMWARE/config/gpio_config.h`. No sensor or peripheral pin map is inferred. |
 | ESP32-CAM camera DVP profile | Candidate profile is centralized in `ESP32_CAM_FIRMWARE/main/config/camera_board_config.h`, marked unverified and must be checked against the actual board/sensor. Camera UART TX/RX remain `-1`. |
 | Arduino request input | D7 is centralized in `ARDUINO_ROVER/movement_request_receiver.h`; this is only an adapter pin, not a complete rover application. |
 
@@ -38,7 +40,8 @@ The raindrop and inductive sensor paths remain uncalibrated/unavailable; the IR 
 ## Safe defaults and integration boundary
 
 - `WEJ_DEBUG_NO_ACTUATION=1` and `WEJ_ENABLE_ACTUATION=0` remain the defaults. Do not disable these to test wiring.
-- S3 startup configures GPIO40 LOW before other setup. Required pins remain unassigned, ultrasonic initialization requires at least one configured sensor, and servo position feedback returns unavailable; startup therefore fails closed rather than demonstrating fake operation.
+- `WEJ_AI_DIAGNOSTIC_MODE=1` is the safe default: S3 configures the rover-request output LOW, verifies boot-initialized PSRAM, initializes the embedded model, runs its classifier self-test, reports uninitialized peripherals individually, and remains in an AI-only diagnostic loop. It does not start the Master Brain or initialize camera, sensor, OLED, or servo peripherals.
+- Set `WEJ_AI_DIAGNOSTIC_MODE=0` only to select the normal mode. That path retains required-pin checks, sensor initialization checks, servo-position confirmation, and fail-closed behavior; unassigned required pins still prohibit standby.
 - OLED is optional and backend-disabled; camera UART is unassigned; motor/servo rails and sensor interfaces are not physically validated.
 - HC-SR04 ECHO is typically 5 V and must be level shifted to a safe S3 input. Never power servos or motors from MCU GPIO. Verify each sensor's output voltage and power distribution before wiring.
 - No ESP32-S3, ESP32-CAM, Arduino, OLED, sensor, servo, or motor physical test is claimed. The Arduino movement state machine and its nonblocking start/busy interface must be supplied by the rover firmware owner; do not invent motor commands.
@@ -65,7 +68,7 @@ The camera's actual sensor/driver and UART pins must be confirmed before the cam
 
 ## Host tests
 
-From the repository root, the combined rover-request script runs the S3 pulse, portable Arduino receiver, and master-controller tests; the camera script runs protocol and simulated-link tests:
+From the repository root, the combined host script runs the S3 pulse, portable Arduino receiver, master-controller, AI diagnostic-mode, and four-sensor ultrasonic tests; the camera script runs protocol and simulated-link tests:
 
 ```sh
 bash ESP32_FIRMWARE/tests/run_rover_request_host_tests.sh
