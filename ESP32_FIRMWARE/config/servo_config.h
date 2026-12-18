@@ -1,44 +1,24 @@
 #ifndef WALL_E_JUNIOR_SERVO_CONFIG_H
 #define WALL_E_JUNIOR_SERVO_CONFIG_H
 
-// ---------------------------------------------------------------------------
-// SERVO CONFIG — MUST BE VERIFIED BEFORE ANY PHYSICAL ACTUATION
-// ---------------------------------------------------------------------------
-// Confirmed hardware: 4 × MG90S micro servos (total).
-// Sorting-mechanism role assignment is pending confirmation.
-// Current firmware stub exposes two actuator channels (A/B) for the sorting gate;
-// extend to C/D when mechanical role is confirmed.
-//
-// MG90S notes (verify against actual datasheet/batch):
-// - Typical supply 4.8-6V; do NOT power from ESP32 GPIO/3.3V rail.
-// - Use dedicated 5-6V servo regulator/BEC with adequate peak current margin.
-// - Common ground with ESP32-S3 required; isolate servo power noise.
-//
-// SAFETY:
-// - WEJ_ENABLE_ACTUATION must remain 0 until hardware is verified.
-// - WEJ_DEBUG_NO_ACTUATION must remain 1 during bring-up.
-// - No physical movement on UNKNOWN / low-confidence / sensor-fault decisions.
-// ---------------------------------------------------------------------------
+// Two sorting servos from the supplied mechanism simulation. Simulation speed
+// (220 deg/s) is NOT a verified physical MG90S speed; use settle delays in
+// master_config.h and calibrate under the real load.
+#define WEJ_SERVO_FREQ_HZ       50U
+#define WEJ_SERVO_MIN_PULSE_US  500U
+#define WEJ_SERVO_MAX_PULSE_US 2500U
+#define WEJ_SERVO_MAX_ANGLE_DEG 180U
 
-#define WEJ_SERVO_COUNT 4
+#define WEJ_PAN_REST_DEG   45U
+#define WEJ_TILT_REST_DEG  90U
 
-#define WEJ_SERVO_A_PIN -1  // confirm GPIO (sorting channel A)
-#define WEJ_SERVO_B_PIN -1  // confirm GPIO (sorting channel B)
-#define WEJ_SERVO_C_PIN -1  // confirm GPIO (spare/unassigned pending confirmation)
-#define WEJ_SERVO_D_PIN -1  // confirm GPIO (spare/unassigned pending confirmation)
+#define WEJ_PAN_WET_DEG     45U
+#define WEJ_TILT_WET_DEG   150U
+#define WEJ_PAN_DRY_DEG    135U
+#define WEJ_TILT_DRY_DEG   150U
+#define WEJ_PAN_METAL_DEG   45U
+#define WEJ_TILT_METAL_DEG  30U
+#define WEJ_PAN_PAPER_DEG  135U
+#define WEJ_TILT_PAPER_DEG  30U
 
-// PWM parameters (typical 50 Hz servo). Confirm for your servo model.
-#define WEJ_SERVO_FREQ_HZ      50
-#define WEJ_SERVO_MIN_PULSE_US 500
-#define WEJ_SERVO_MAX_PULSE_US 2500
-
-// Placeholder angles — DO NOT USE AS REAL SORTING ANGLES.
-#define WEJ_SERVO_HOME_A 90
-#define WEJ_SERVO_HOME_B 90
-
-// Route angles are intentionally left as placeholders.
-// Define per-bin positions only after the mechanical design is confirmed.
-#define WEJ_SERVO_POS_UNKNOWN_A 90
-#define WEJ_SERVO_POS_UNKNOWN_B 90
-
-#endif  // WALL_E_JUNIOR_SERVO_CONFIG_H
+#endif // WALL_E_JUNIOR_SERVO_CONFIG_H

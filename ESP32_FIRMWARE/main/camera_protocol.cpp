@@ -73,7 +73,7 @@ bool wej_proto_decode(
   uint16_t len = get_u16_le(&buf[6]);
   if (len > WEJ_PROTO_MAX_PAYLOAD) return false;
   size_t total = WEJ_PROTO_HEADER_SIZE + (size_t)len + WEJ_PROTO_CRC_SIZE;
-  if (buf_len < total) return false;
+  if (buf_len != total) return false;
 
   uint16_t crc_got = get_u16_le(&buf[WEJ_PROTO_HEADER_SIZE + len]);
   uint16_t crc_calc = wej_crc16(buf, WEJ_PROTO_HEADER_SIZE + len);
@@ -102,15 +102,20 @@ size_t wej_encode_frame_meta(uint8_t* out, size_t out_size, const WejFrameMeta* 
 }
 
 bool wej_decode_frame_meta(const uint8_t* payload, uint16_t payload_len, WejFrameMeta* meta) {
-  if (payload == nullptr || meta == nullptr) return false;
-  if (payload_len < 13) return false;
+  if (payload == nullptr || meta == nullptr || payload_len != 13) return false;
   meta->width = get_u16_le(&payload[0]);
   meta->height = get_u16_le(&payload[2]);
   meta->pixel_format = payload[4];
   meta->total_bytes = get_u32_le(&payload[5]);
   meta->chunk_size = get_u16_le(&payload[9]);
   meta->chunk_count = get_u16_le(&payload[11]);
-  return true;
+  if (meta->width == 0 || meta->height == 0 || meta->total_bytes == 0 ||
+      meta->chunk_size == 0 || meta->chunk_size > WEJ_PROTO_MAX_PAYLOAD - 4 ||
+      meta->chunk_count == 0 ||
+      (meta->pixel_format != WEJ_PIXFMT_RGB565 && meta->pixel_format != WEJ_PIXFMT_JPEG &&
+       meta->pixel_format != WEJ_PIXFMT_RGB888 && meta->pixel_format != WEJ_PIXFMT_GRAY)) return false;
+  const uint32_t expected_count = (meta->total_bytes - 1U) / meta->chunk_size + 1U;
+  return expected_count == meta->chunk_count;
 }
 
 size_t wej_encode_chunk_payload(uint8_t* out, size_t out_size, uint16_t chunk_index, const uint8_t* data, uint16_t data_len) {
@@ -129,7 +134,7 @@ bool wej_decode_chunk_payload(const uint8_t* payload, uint16_t payload_len, uint
   if (payload_len < 4) return false;
   *chunk_index = get_u16_le(&payload[0]);
   *data_len = get_u16_le(&payload[2]);
-  if ((size_t)4 + (size_t)(*data_len) > payload_len) return false;
+  if ((size_t)4 + (size_t)(*data_len) != payload_len) return false;
   *data = &payload[4];
   return true;
 }

@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cmath>
 #include <algorithm>
+#include <type_traits>
 #include <vector>
 
 void wej_rgb565_to_rgb888(uint16_t pixel, uint8_t* r, uint8_t* g, uint8_t* b) {
@@ -40,10 +41,51 @@ bool wej_convert_rgb565_to_rgb888(
   return true;
 }
 
-static inline uint8_t clamp_u8(float v) {
-  if (v < 0.0f) return 0;
-  if (v > 255.0f) return 255;
-  return static_cast<uint8_t>(v + 0.5f);
+// One separable resample pass with PIL ImagingResample semantics: tent
+// (bilinear) kernel, support = scale for downscale (0.5 minimum for
+// upscaling), integer bounds x0 = floor(xx-support+0.5),
+// x1 = floor(xx+support+0.5), weights w = 1-|xx-i| normalized, double
+// accumulation, half-up rounding to uint8. Matches PIL's BILINEAR resize
+// (the training pipeline's resize) within rounding, unlike a naive 2-tap
+// blend which aliases badly on large downscales (524->96).
+template <typename SrcT, typename DstT>
+static bool resample_pass_tent(
+    const SrcT* src, int src_len, int src_stride,
+    DstT* dst, int dst_len, int dst_stride, int channels) {
+  const double scale = static_cast<double>(src_len) / static_cast<double>(dst_len);
+  double support = scale;               // bilinear filter support 1.0 * scale
+  double use_scale = scale;
+  if (support < 0.5) {                 // upscale: PIL clamps support/scale
+    support = 0.5;
+    use_scale = 1.0;
+  }
+  for (int x = 0; x < dst_len; ++x) {
+    const double xx = (x + 0.5) * use_scale - 0.5;
+    const int x0 = static_cast<int>(std::floor(xx - support + 0.5));
+    const int x1 = static_cast<int>(std::floor(xx + support + 0.5));
+    for (int c = 0; c < channels; ++c) {
+      double acc = 0.0;
+      double wsum = 0.0;
+      for (int i = x0; i <= x1; ++i) {
+        // PIL filter space: kernel((i-xx)/scale) => 1 - |i-xx|/scale.
+        // (Using 1-|i-xx| would collapse to 2 taps and alias badly.)
+        const double w = 1.0 - std::fabs(xx - static_cast<double>(i)) / use_scale;
+        if (w <= 0.0) continue;
+        int ii = i;
+        if (ii < 0) ii = 0;
+        if (ii >= src_len) ii = src_len - 1;
+        acc += w * static_cast<double>(src[ii * src_stride + c]);
+        wsum += w;
+      }
+      if (wsum <= 0.0) return false;
+      double v = acc / wsum;
+      if (v < 0.0) v = 0.0;
+      if (v > 255.0) v = 255.0;
+      dst[x * dst_stride + c] = static_cast<DstT>(
+          std::is_same<DstT, uint8_t>::value ? v + 0.5 : v);
+    }
+  }
+  return true;
 }
 
 bool wej_resize_rgb888_bilinear(
@@ -52,35 +94,35 @@ bool wej_resize_rgb888_bilinear(
   if (src == nullptr || dst == nullptr) return false;
   if (src_w <= 0 || src_h <= 0 || dst_w <= 0 || dst_h <= 0) return false;
 
-  // Bilinear interpolation. Maps dst pixel centers to src coordinate space.
-  for (int y = 0; y < dst_h; ++y) {
-    float src_y = (static_cast<float>(y) + 0.5f) * (static_cast<float>(src_h) / static_cast<float>(dst_h)) - 0.5f;
-    if (src_y < 0.0f) src_y = 0.0f;
-    int y0 = static_cast<int>(std::floor(src_y));
-    if (y0 > src_h - 1) y0 = src_h - 1;
-    int y1 = std::min(y0 + 1, src_h - 1);
-    float wy = src_y - static_cast<float>(y0);
-    if (y1 == y0) wy = 0.0f;
+  if (src_w == dst_w && src_h == dst_h) {
+    std::copy(src, src + static_cast<size_t>(src_w) * src_h * 3, dst);
+    return true;
+  }
 
-    for (int x = 0; x < dst_w; ++x) {
-      float src_x = (static_cast<float>(x) + 0.5f) * (static_cast<float>(src_w) / static_cast<float>(dst_w)) - 0.5f;
-      if (src_x < 0.0f) src_x = 0.0f;
-      int x0 = static_cast<int>(std::floor(src_x));
-      if (x0 > src_w - 1) x0 = src_w - 1;
-      int x1 = std::min(x0 + 1, src_w - 1);
-      float wx = src_x - static_cast<float>(x0);
-      if (x1 == x0) wx = 0.0f;
-
-      for (int c = 0; c < 3; ++c) {
-        float p00 = static_cast<float>(src[(y0 * src_w + x0) * 3 + c]);
-        float p01 = static_cast<float>(src[(y0 * src_w + x1) * 3 + c]);
-        float p10 = static_cast<float>(src[(y1 * src_w + x0) * 3 + c]);
-        float p11 = static_cast<float>(src[(y1 * src_w + x1) * 3 + c]);
-        float top = p00 * (1.0f - wx) + p01 * wx;
-        float bot = p10 * (1.0f - wx) + p11 * wx;
-        float val = top * (1.0f - wy) + bot * wy;
-        dst[(y * dst_w + x) * 3 + c] = clamp_u8(val);
-      }
+  // Pass 1: horizontal (src_w -> dst_w), per source row, uint8 intermediate
+  // (empirically the closest match to PIL's BILINEAR on the quantized
+  // output: 196/27648 int8 values differ by <=2 LSB vs 2405 for a double
+  // intermediate - PIL rounds between passes too).
+  std::vector<uint8_t> tmp(static_cast<size_t>(src_h) * dst_w * 3);
+  for (int y = 0; y < src_h; ++y) {
+    if (!resample_pass_tent<uint8_t, uint8_t>(
+            src + static_cast<size_t>(y) * src_w * 3, src_w, 3,
+            tmp.data() + static_cast<size_t>(y) * dst_w * 3, dst_w, 3, 3)) {
+      return false;
+    }
+  }
+  // Pass 2: vertical (src_h -> dst_h) column by column.
+  std::vector<uint8_t> col(static_cast<size_t>(src_h) * 3);
+  for (int x = 0; x < dst_w; ++x) {
+    for (int y = 0; y < src_h; ++y) {
+      col[y * 3 + 0] = tmp[(static_cast<size_t>(y) * dst_w + x) * 3 + 0];
+      col[y * 3 + 1] = tmp[(static_cast<size_t>(y) * dst_w + x) * 3 + 1];
+      col[y * 3 + 2] = tmp[(static_cast<size_t>(y) * dst_w + x) * 3 + 2];
+    }
+    if (!resample_pass_tent<uint8_t, uint8_t>(
+            col.data(), src_h, 3, dst + static_cast<size_t>(x) * 3,
+            dst_h, dst_w * 3, 3)) {
+      return false;
     }
   }
   return true;
@@ -119,10 +161,14 @@ bool wej_preprocess_rgb888_to_int8(
   if (!ok) return false;
 
   // Normalize (pixel/127.5 - 1.0) then quantize to int8 using model params.
+  // EXACT desktop semantics (preprocessing.quantize_input_for_tflite):
+  //   float32: norm = px/127.5 - 1.0;  q = norm/scale + zero_point
+  //   then TRUNCATE toward zero (numpy .astype(np.int8)), clip to int8.
   const size_t count = static_cast<size_t>(dst_width) * static_cast<size_t>(dst_height) * 3;
   for (size_t i = 0; i < count; ++i) {
-    const double normalized = (static_cast<double>(resized[i]) / 127.5) - 1.0;
-    const int q = static_cast<int>(std::lround(normalized / static_cast<double>(input_scale))) + input_zero_point;
+    const float normalized = (static_cast<float>(resized[i]) / 127.5f) - 1.0f;
+    const float qv = normalized / input_scale + static_cast<float>(input_zero_point);
+    const int q = static_cast<int>(qv); // truncate toward zero == astype(int8)
     dst[i] = clamp_i8(q);
   }
   return true;

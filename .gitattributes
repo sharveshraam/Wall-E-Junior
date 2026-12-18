@@ -1,0 +1,4 @@
+# Raw image/tensor fixtures are binary payloads, not text sources.
+ESP32_FIRMWARE/tests/fixtures/*.rgb binary
+ESP32_FIRMWARE/tests/fixtures/*.bin binary
+ESP32_FIRMWARE/model/*.tflite binary

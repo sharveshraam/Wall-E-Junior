@@ -1,0 +1,4 @@
+wet
+dry
+metal
+plastic

@@ -7,11 +7,10 @@ Wall-E Junior is an autonomous waste-sorting robot project. This repository cont
 - ✅ 4-class laptop AI pipeline implemented (dataset, preprocess, train, eval, predict, export)
 - ✅ End-to-end smoke test executed in sandbox on **synthetic data** (train → eval → predict → float TFLite → INT8 TFLite → C array). *Synthetic results are not real accuracy.*
 - ✅ INT8 TFLite export verified (int8 in/out, quantized model inspected)
-- ✅ ESP32 firmware decision logic implemented + host-tested (18 cases, incl. camera/sensor disagreement)
-- ✅ Camera transfer protocol implemented + host-tested (CRC16 framing/ACK-chunk parser)
-- ✅ RGB565→RGB888→int8 preprocessing implemented + host-tested
-- ✅ Real TFLite Micro inference code written for ESP-IDF (`ai_inference.cpp`, compiles with esp-tflite-micro; host fallback for tests)
-- ⚠️ Not yet validated on physical ESP32-S3 / real camera / real sensors (hardware-dependent)
+- ✅ Existing ESP32 decision logic, camera packet framing, preprocessing, and conditional TFLite Micro wrapper retained
+- ✅ Master Brain state machine, trigger lockout/re-arm, servo sequence contract, low-confidence fallback, and post-sort-only ultrasonic logic added + host-tested
+- ⚠️ ESP-IDF project not built here (`idf.py`/`IDF_PATH` unavailable); camera UART adapter, OLED driver, ultrasonic hardware driver, model artifact, and servo position feedback are still missing
+- ⚠️ GPIOs and wiring are unverified; firmware fails closed and does not run demo inference or claim physical sorting
 
 ## Waste classes (exactly 4)
 
@@ -24,13 +23,14 @@ The camera + AI model must visually classify **all four**:
 
 No other class is in the project taxonomy.
 
-## Sensor roles
+## Master Brain scope
 
-- **Camera + AI model (primary):** visually classifies all 4 classes (including wet vs dry).
-- **Raindrop sensor (supporting evidence only):** plate-wetness signal; does **not** replace camera wet/dry classification.
-- **Inductive proximity sensor (supporting evidence only):** metal-detection signal; does **not** replace camera metal classification.
-- **Decision layer (configurable):** combines AI prediction + confidence + raindrop state/reliability + inductive state/reliability.
-  - Default on disagreement: **`UNKNOWN`** (no actuation). Example: camera=`dry`, sensor=`wet` => `UNKNOWN`.
+- **RCWL-0516:** motion-edge trigger only; it is not an object-presence/removal detector. Busy cycles lock out and discard further triggers.
+- **ESP32-CAM + AI:** the existing model output order remains `wet`, `dry`, `metal`, `plastic`; failed capture/inference is a cycle failure, not a low-confidence fallback.
+- **Bins:** Wet/Organic, Dry/Plastic, Metal, Paper/Other. Model output `dry` is deliberately left unmapped to Paper/Other until the destination policy is confirmed; the current code fails closed for that high-confidence class.
+- **Ultrasonic:** four fill sensors are read only after servo return-to-rest. Existing inventory elsewhere records only three HC-SR04 units; the fourth must be confirmed/procured.
+- Raindrop, inductive, IR obstacle, and other experimental sensors are not inputs to this Master Brain workflow.
+- Physical movement is not verified by a PWM write. The controller requires position confirmation, but the specified MG90S servos have no feedback in this design, so it remains safely out of standby until confirmation hardware exists.
 
 ## Confirmed hardware
 
@@ -38,7 +38,7 @@ No other class is in the project taxonomy.
 - ESP32-CAM (separate MCU) + ESP32-CAM-MB adapter, camera marking RHYX M21-45 (sensor identity **not verified**)
 - 12V lithium-ion NMC battery (nominal 12V confirmed; 4–4.5A rating meaning **unverified**; cell config/capacity/BMS unknown)
 - 4 × MG90S micro servos, L298N + 4 × BO motors
-- 3 × HC-SR04 ultrasonic sensors
+- 3 × HC-SR04 ultrasonic sensors recorded in the existing inventory (Master Brain target requires 4; fourth unit unverified/missing)
 - 1 × Einstronic IR obstacle sensor module
 - 1 × raindrop sensor module (separate detection plate)
 - 1 × LJ12A3 NPN inductive proximity sensor

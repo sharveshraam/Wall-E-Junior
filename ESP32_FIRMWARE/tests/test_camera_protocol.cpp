@@ -35,6 +35,7 @@ static void test_encode_decode_roundtrip() {
   assert(h.flags == 0x7);
   assert(plen == 5);
   assert(std::memcmp(pl, payload, 5) == 0);
+  assert(!wej_proto_decode(buf, n + 1, &h, &pl, &plen)); // reject trailing bytes
   std::printf("  encode/decode roundtrip: OK\n");
 }
 
@@ -73,7 +74,12 @@ static void test_frame_meta_roundtrip() {
   assert(out.total_bytes == 96*96*2);
   assert(out.chunk_size == 512);
   assert(out.chunk_count == 36);
-  std::printf("  frame meta roundtrip: OK\n");
+  assert(!wej_decode_frame_meta(payload, 12, &out));
+  assert(!wej_decode_frame_meta(payload, 14, &out));
+  uint8_t malformed[13]; std::memcpy(malformed, payload, sizeof(malformed));
+  malformed[11] = 1; malformed[12] = 0; // impossible chunk count for byte length
+  assert(!wej_decode_frame_meta(malformed, 13, &out));
+  std::printf("  frame meta roundtrip/validation: OK\n");
 }
 
 static void test_chunk_payload_roundtrip() {
@@ -86,7 +92,9 @@ static void test_chunk_payload_roundtrip() {
   assert(idx == 7);
   assert(dlen == 8);
   assert(std::memcmp(dptr, data, 8) == 0);
-  std::printf("  chunk payload roundtrip: OK\n");
+  buf[n] = 0xA5;
+  assert(!wej_decode_chunk_payload(buf, (uint16_t)(n + 1), &idx, &dptr, &dlen));
+  std::printf("  chunk payload roundtrip/validation: OK\n");
 }
 
 static void test_parser_byte_by_byte() {

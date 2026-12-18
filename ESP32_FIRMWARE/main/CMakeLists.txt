@@ -1,0 +1,31 @@
+idf_component_register(
+  SRCS
+    "main.cpp"
+    "master_controller.cpp"
+    "ai_classifier.cpp"
+    "trigger_controller.cpp"
+    "ultrasonic_controller.cpp"
+    "ultrasonic_driver.cpp"
+    "oled_display.cpp"
+    "servo_controller.cpp"
+    "camera.cpp"
+    "camera_protocol.cpp"
+    "image_processing.cpp"
+    "ai_inference.cpp"
+    "prediction_handler.cpp"
+    "classification_logic.cpp"
+    "../model/model_data.cc"
+  INCLUDE_DIRS
+    "."
+    "../config"
+    "../model"
+  REQUIRES
+    esp-tflite-micro
+  PRIV_REQUIRES
+    driver
+    esp_timer
+    heap
+    esp_rom
+    esp-tflite-micro
+)
+target_compile_features(${COMPONENT_LIB} PUBLIC cxx_std_17)

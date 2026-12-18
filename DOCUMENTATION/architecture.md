@@ -1,135 +1,61 @@
-# Wall-E Junior — Architecture (updated)
+# WALL-E Junior Master Brain architecture
 
-## 1. System goal
+## Scope and verification boundary
 
-Build a local AI waste-classification system for Wall-E Junior that:
-- trains/evaluates/exports a 4-class visual classifier on a laptop
-- runs local INT8 inference on ESP32-S3 (ESP32-S3-N16R8, 16MB flash, 8MB PSRAM)
-- uses a camera as the primary classifier input
-- uses raindrop + inductive sensors as **supporting evidence** (not sole deciders)
-- keeps final sorting decisions configurable and safe
+The ESP32-S3 firmware has a C++/ESP-IDF project scaffold, Master Brain state machine, embedded INT8 TFLite Micro inference, RGB image preprocessing, S3-side UART camera receiver, SSD1306-compatible OLED driver, and four HC-SR04-style ultrasonic interfaces. The source branch containing the model was read and its files were selectively copied; that source branch was not modified.
 
-## 2. Canonical classes (exactly 4)
+Host verification in the assigned branch: C-array bytes equal the 307,200-byte `.tflite`; preprocessing parity passed within 2 LSB; a real TFLM v1.4.4 host build initialized the model and ran both the known INT8 input and the full RGB888→preprocess→classifier→TFLM path. Host tensor-arena usage was 105,504 / 786,432 bytes. Protocol, classification, image-processing, Master Brain, and ultrasonic filter host tests pass. This is **not** an ESP-IDF build or physical-board validation.
 
-1. `wet`
-2. `dry`
-3. `metal`
-4. `plastic`
+The exact ESP32-S3-N16R8 carrier pinout is unknown and all GPIO values remain `-1`. The matching ESP32-CAM sender firmware is absent. OLED module/address and sensor wiring have not been checked on hardware. Servo position feedback is unavailable; PWM acceptance is not proof of mechanical movement. The app therefore fails closed at startup.
 
-No other class is part of the project taxonomy.
+## Runtime state machine
 
-## 3. Sensor roles (critical)
+`main/master_controller.*` drives a single tick-driven task through:
 
-### Camera + AI model (primary visual classifier)
-- The AI model must visually classify **all 4** categories.
-- Wet vs Dry is learned from images (visual cues), not delegated to the sensor.
+1. **Startup** — initialize model and required hardware; issue rest commands and require rest-position confirmation. The MG90S adapter cannot confirm position, so standby remains prohibited.
+2. **Standby** — poll a debounced RCWL-0516 active edge.
+3. **Object settle** — lock out triggers and wait the configured settling interval.
+4. **Capture/classify** — camera capture, image validation/preprocessing, and local inference; transport, capture, invalid-image, model, inference, and malformed-result failures remain distinct and never become low-confidence predictions.
+5. **Route** — known mapped classes route by policy; `dry` is deliberately unmapped to a physical destination pending confirmation. The current valid low-confidence fallback still routes to Paper/Other; it is separate from any direct `dry` class mapping and should be reviewed before hardware use.
+6. **Actuate** — pan first, then tilt, with configured settling and feedback confirmation; return tilt then pan to rest. The present feedback adapter returns false, so physical sorting cannot be declared successful.
+7. **Post-sort ultrasonic sweep** — only after both rest positions are confirmed; individual unavailable sensors remain unavailable.
+8. **Re-arm** — quiet interval plus stable-low trigger input; busy arrivals are ignored, never queued.
+9. **Handled error** — stop normal movement, report the failure, and use existing bounded recovery behavior.
 
-### Raindrop sensor (supporting wetness evidence only)
-- Provides extra wetness evidence to support/validate camera prediction.
-- Must NOT replace camera wet/dry classification.
-- Must NOT be the sole wet/dry decider.
-- Detects water on the exposed plate, not whole-item moisture content.
-- States: `DRY`, `WET`, `UNKNOWN`, `SENSOR_FAULT`.
+## Model classes and dataset mapping
 
-### Inductive proximity sensor (supporting metal evidence only)
-- LJ12A3-style NPN sensor (exact variant/datasheet must be confirmed).
-- Provides supplementary metal-detection evidence.
-- Must NOT replace camera metal classification.
-- Must NOT be assumed GPIO-safe without level verification.
-- States: `NO_METAL`, `METAL_DETECTED`, `UNKNOWN`, `FAULT`.
+Model output order is `wet`, `dry`, `metal`, `plastic` (indices 0–3), input is 96×96 RGB int8 with the exported quantization, and preprocessing follows the training contract. The labels/order and weights are preserved.
 
-### Decision layer (configurable)
-Combines independent inputs:
-- AI predicted category + confidence
-- raindrop sensor state + reliability
-- inductive sensor state + reliability
+Dataset provenance reviewed in `AI_TRAINING/dataset/DATASET_MAPPING.md`:
 
-Rules are configurable. On disagreement (example: camera=`dry`, sensor=`wet`), the default policy returns `UNKNOWN` (no actuation) instead of silently choosing.
+- RealWaste Food Organics→`wet` and Cardboard/Paper→`dry` are **weak material proxies**, not ground-truth moisture labels.
+- TrashBusters maps cardboard/paper→`dry`, glass/metal→`metal`, and plastic→`plastic`; it supplies no `wet` examples.
+- Waste Segregation was excluded because the wet/dry photo licensing condition was not met.
 
-## 4. Software components
+A model output called `dry` is not itself the Paper/Other destination. High-confidence `dry` is currently rejected as unmapped and does not actuate. The existing `plastic → Dry/Plastic`, `metal → Metal`, and `wet → Wet/Organic` routes follow the current application policy, with the above source-label caveat for `wet`. Valid low-confidence results still follow the existing Paper/Other fallback policy; inference and communication failures never use that fallback.
 
-### System A — Laptop AI training (Python)
-- `config.py` — single source of truth
-- `dataset_loader.py` — validation, duplicate checks, reproducible split, manifest
-- `preprocessing.py` — shared preprocessing contract
-- `model.py` — MobileNetV1-0.25-96 (recommended) + tiny CNN fallback
-- `train.py` — training, augmentation, checkpoints, history
-- `evaluate.py` — test-set metrics + confusion matrix + UNKNOWN-threshold analysis
-- `predict.py` — single-image prediction + UNKNOWN threshold
-- `export_model.py` — float TFLite, INT8 TFLite, C array, metadata, report
+## Mechanism configuration
 
-### System B — ESP32-S3 firmware (C++ / ESP-IDF target)
-- `config/*.h` — board/model/sensor/servo config (no assumed pins)
-- `camera_protocol.*` — framed UART/stream image transfer protocol (host-tested)
-- `camera.*` — capture interface (stub until hardware confirmed)
-- `image_processing.*` — RGB565->RGB888, resize, normalize, int8 quantize (host-tested)
-- `ai_inference.*` — TFLite Micro inference (real implementation for ESP-IDF+TFLM; host fallback)
-- `prediction_handler.*` — probability interpretation
-- `raindrop_sensor.*` — ADC sampling/calibration/fault handling (stub)
-- `inductive_sensor.*` — inductive metal sensor interface (stub)
-- `classification_logic.*` — configurable decision rules (implemented + host-tested)
-- `servo_controller.*` — safe command interface (actuation disabled)
-- `main.cpp` — orchestration/demo flow
+`config/servo_config.h` is the one source for supplied reference angles:
 
-## 5. Data flow
+| Position | Pan | Tilt |
+|---|---:|---:|
+| Rest | 45° | 90° |
+| Wet / Organic | 45° | 150° |
+| Dry / Plastic | 135° | 150° |
+| Metal | 45° | 30° |
+| Paper / Other | 135° | 30° |
 
-```text
-ESP32-CAM (separate MCU)
-  -> capture frame
-  -> resize/encode
-  -> framed packets over UART (CRC16, seq/ack/nack)
-  -> ESP32-S3 receives frame
+Delays in `config/master_config.h` are configurable settling values, not calibrated physical servo speeds. MG90S PWM has no built-in shaft-position telemetry, and `wej_servo_confirm_position()` returns false. A genuine feedback mechanism is required before the state machine can declare successful physical sorting.
 
-ESP32-S3
-  -> preprocess (RGB565/RGB888 -> 96x96 RGB, normalize, quantize int8)
-  -> TFLite Micro inference (local)
-  -> visual probabilities [wet,dry,metal,plastic] + confidence
+## GPIO and electrical plan
 
-Raindrop ADC -> calibrated state (DRY/WET/UNKNOWN/FAULT) + reliability
-Inductive sensor -> state (NO_METAL/METAL_DETECTED/UNKNOWN/FAULT) + reliability
+`config/gpio_config.h` centralizes required pins, currently `-1`. The repository identifies the ESP32-S3 module but not the exact breakout schematic, so no GPIO map is guessed. Resolve pins against the exact board, including strapping, native USB, UART, flash/PSRAM, PWM/LEDC, I2C, and exposed headers. The firmware defines four fill-sensor interfaces; the recorded inventory previously listed three HC-SR04 sensors, so confirm/procure the fourth. Typical HC-SR04 Echo is 5 V and must be level-shifted/divided to <=3.3 V. Servo power needs a separate appropriately rated supply and common ground. No wiring has been verified.
 
-(visual prediction + sensor evidence)
-  -> configurable decision layer
-  -> route class OR UNKNOWN
-  -> servo command printed / (actuation only when explicitly enabled and safe)
-```
+## Camera transport
 
-## 6. Safety defaults
+The S3-side UART1 receiver uses `camera_protocol.*`: `AA 55` framing, version/type/sequence, header check, CRC-16/CCITT-FALSE, bounded RGB565/RGB888 frame metadata/chunks, per-chunk ACK/NACK, and timeouts. It rejects mismatched sequences, malformed metadata, inconsistent dimensions/formats, bad chunk order/length, and incomplete frames. The camera must provide raw RGB data (RGB565 or RGB888) no larger than 524×524 within the frame limit. The corresponding ESP32-CAM sender and end-to-end link test are missing; camera capture is therefore not operationally verified. Inference remains local to the S3.
 
-- confidence below threshold => `UNKNOWN`
-- raindrop unreliable/fault => conservative `UNKNOWN` (configurable)
-- inductive unreliable/fault when enabled => conservative `UNKNOWN` (configurable)
-- camera/sensor disagreement => `UNKNOWN` by default (configurable)
-- no physical actuation on unknown/unsafe
-- debug mode and actuation enable flags default to safe
-- `WEJ_DEBUG_NO_ACTUATION=1`, `WEJ_ENABLE_ACTUATION=0`
+## Build and tests
 
-## 7. Confirmed hardware / still pending
-
-Confirmed:
-- ESP32-S3-N16R8 (16MB flash, 8MB PSRAM) — main AI controller
-- ESP32-CAM + ESP32-CAM-MB — separate camera MCU
-- Camera marking RHYX M21-45 (sensor identity not verified)
-- 12V lithium-ion NMC battery (nominal 12V confirmed; 4–4.5A rating meaning unverified; cell config/capacity/BMS unknown)
-- 4 × MG90S micro servos
-- L298N motor driver + 4 × BO motors
-- 3 × HC-SR04 ultrasonic sensors
-- 1 × Einstronic IR obstacle sensor module
-- 1 × raindrop sensor module (separate detection plate)
-- 1 × LJ12A3 NPN inductive proximity sensor
-- 1 × DST-013 OLED display
-- RCWL-0516 (previously documented; verify if in final build)
-
-Pending:
-- exact camera sensor/driver and pin mapping
-- ESP32-S3 GPIO pinout selection
-- battery cell config/capacity/BMS and true current capability
-- 12V->5V/6V regulator selection and power distribution validation
-- HC-SR04 echo level-shifter design (5V -> 3.3V)
-- Einstronic IR output voltage verification
-- raindrop calibration values and mounting
-- LJ12A3 safe GPIO interface (NPN level concern)
-- MG90S mechanical assignment/angles/power rail validation
-- DST-013 interface/voltage confirmation
-- motor driver wiring and motor voltage confirmation
-- final disagreement policy for ambiguous real-world cases
+ESP-IDF CMake configuration and the `espressif/esp-tflite-micro` dependency are present. `idf.py` is not available here, so no ESP-IDF build is claimed. Host software tests and TFLM model validation are documented in `ESP32_FIRMWARE/README.md`; they are not physical-hardware or mechanism tests.
