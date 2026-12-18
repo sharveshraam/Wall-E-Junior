@@ -18,10 +18,16 @@
 
 #define WEJ_SERIAL_BAUD 115200
 
-// Safe default: run only PSRAM/model diagnostics. Set to 0 to select the normal
-// Master Brain, which still fails closed unless all required hardware is ready.
-// Diagnostic mode never initializes sensors, camera, display or servo drivers.
-#define WEJ_AI_DIAGNOSTIC_MODE 1
+// Run safe peripheral initialization without entering the AI-only diagnostic
+// loop or the normal controller. This mode never starts motion, servos, camera
+// capture, or HC-SR04 measurements.
+#define WEJ_AI_DIAGNOSTIC_MODE 0
+#define WEJ_SAFE_PERIPHERAL_INIT_MODE 1
+
+// The confirmed CAM UART endpoint uses GPIO1/GPIO3, which are also UART0
+// console/programming pins while the CAM sdkconfig keeps the default console.
+// Keep the S3 UART disabled until the CAM UART0 conflict is explicitly resolved.
+#define WEJ_CAM_UART0_CONSOLE_CONFLICT 1
 
 // Debug mode: when 1, actuators are NEVER moved. Commands are printed only.
 #define WEJ_DEBUG_NO_ACTUATION 1

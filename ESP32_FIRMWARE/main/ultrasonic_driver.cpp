@@ -1,6 +1,7 @@
 #include "ultrasonic_driver.h"
 #include "../config/gpio_config.h"
 #include "../config/master_config.h"
+#include "../config/sensor_config.h"
 #if defined(ESP_PLATFORM)
 #include "driver/gpio.h"
 #include "esp_timer.h"
@@ -11,6 +12,7 @@
 
 namespace {
 bool g_ready = false;
+bool g_channel_ready[WEJ_PARTITION_SENSOR_COUNT] = {};
 #if defined(ESP_PLATFORM)
 const int kTrig[WEJ_PARTITION_SENSOR_COUNT] = {
     WEJ_GPIO_PARTITION_1_TRIG, WEJ_GPIO_PARTITION_2_TRIG,
@@ -33,6 +35,7 @@ bool valid_pin_map() {
   return configured == WEJ_PARTITION_SENSOR_COUNT;
 }
 
+#if WEJ_ULTRASONIC_MEASUREMENTS_ENABLED
 uint16_t measure_cm(unsigned i) {
   gpio_set_level((gpio_num_t)kTrig[i], 0);
   esp_rom_delay_us(3);
@@ -51,28 +54,43 @@ uint16_t measure_cm(unsigned i) {
              ? (uint16_t)cm : 0;
 }
 #endif
+#endif
 }
 
 bool wej_ultrasonic_init(void) {
   g_ready = false;
+  for (unsigned i = 0; i < WEJ_PARTITION_SENSOR_COUNT; ++i)
+    g_channel_ready[i] = false;
 #if defined(ESP_PLATFORM)
   if (!valid_pin_map()) return false;
+  bool all_ready = true;
   for (unsigned i = 0; i < WEJ_PARTITION_SENSOR_COUNT; ++i) {
     gpio_config_t out{};
     out.pin_bit_mask = 1ULL << kTrig[i]; out.mode = GPIO_MODE_OUTPUT;
     out.pull_up_en = GPIO_PULLUP_DISABLE; out.pull_down_en = GPIO_PULLDOWN_DISABLE;
     out.intr_type = GPIO_INTR_DISABLE;
-    if (gpio_config(&out) != ESP_OK) return false;
+    if (gpio_config(&out) != ESP_OK ||
+        gpio_set_level((gpio_num_t)kTrig[i], 0) != ESP_OK) {
+      all_ready = false;
+      continue;
+    }
     gpio_config_t in{};
     in.pin_bit_mask = 1ULL << kEcho[i]; in.mode = GPIO_MODE_INPUT;
     in.pull_up_en = GPIO_PULLUP_DISABLE; in.pull_down_en = GPIO_PULLDOWN_DISABLE;
     in.intr_type = GPIO_INTR_DISABLE;
-    if (gpio_config(&in) != ESP_OK) return false;
-    gpio_set_level((gpio_num_t)kTrig[i], 0);
+    if (gpio_config(&in) != ESP_OK) {
+      all_ready = false;
+      continue;
+    }
+    g_channel_ready[i] = true;
   }
-  g_ready = true;
+  g_ready = all_ready;
 #endif
   return g_ready;
+}
+
+bool wej_ultrasonic_channel_ready(unsigned index) {
+  return index < WEJ_PARTITION_SENSOR_COUNT && g_channel_ready[index];
 }
 
 bool wej_ultrasonic_read_all(WejFillReading readings[WEJ_PARTITION_SENSOR_COUNT]) {
@@ -81,6 +99,7 @@ bool wej_ultrasonic_read_all(WejFillReading readings[WEJ_PARTITION_SENSOR_COUNT]
     readings[i] = {false, 0, 0, WEJ_FILL_UNAVAILABLE, false};
 #if defined(ESP_PLATFORM)
   if (!g_ready) return false;
+#if WEJ_ULTRASONIC_MEASUREMENTS_ENABLED
   for (unsigned sensor = 0; sensor < WEJ_PARTITION_SENSOR_COUNT; ++sensor) {
     uint16_t samples[WEJ_ULTRASONIC_SAMPLES]{};
     for (unsigned n = 0; n < WEJ_ULTRASONIC_SAMPLES; ++n) {
@@ -91,6 +110,11 @@ bool wej_ultrasonic_read_all(WejFillReading readings[WEJ_PARTITION_SENSOR_COUNT]
     readings[sensor] = wej_ultrasonic_evaluate(samples, WEJ_ULTRASONIC_SAMPLES);
   }
   return true;
+#else
+  // Keep every reading explicitly unavailable until wiring and ECHO voltage
+  // compatibility are verified and the safety gate is deliberately changed.
+  return false;
+#endif
 #else
   return false;
 #endif

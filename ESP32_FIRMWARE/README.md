@@ -20,21 +20,21 @@ The deployed model and its four output labels are preserved: `wet`, `dry`, `meta
 
 `WEJ_GPIO_ROVER_MOVE_REQUEST` remains GPIO40 because it is the existing S3-to-UNO request signal; GPIO40 → UNO D7 is not a motor output. The UNO controls the motor driver. GPIO40 shares the optional JTAG group and must be checked against the actual carrier/debug configuration. The listed mapping is unique and avoids the ESP32-S3 strapping, native USB GPIO19/20, and typical flash/PSRAM-reserved pin range; verify carrier routing before wiring.
 
-UART is crossed: **S3 TX GPIO18 → ESP32-CAM RX**, **ESP32-CAM TX → S3 RX GPIO17**. The CAM-side UART pins remain unassigned because the supplied confirmed map specifies only S3 pins. Do not use candidate CAM GPIOs as though verified. Confirm pin exposure, 3.3 V logic, common ground, cable routing and baud reliability before enabling the link.
+UART is crossed: **S3 TX GPIO18 → ESP32-CAM RX GPIO3**, **ESP32-CAM TX GPIO1 → S3 RX GPIO17**, with common GND. The current CAM `sdkconfig.defaults` selects the default UART0 console at 115200 baud, which uses CAM GPIO1/GPIO3 for console/programming. Therefore S3 safe-peripheral startup deliberately does not initialize its UART1 link while that endpoint conflict remains unresolved. Keep the S3 UART blocked until the CAM console/programming route is safely reconfigured and verified; do not flash or assume this source check proves a physical link.
 
-## Safe AI diagnostic mode
+## Safe peripheral initialization mode
 
-`config/board_config.h` sets `WEJ_AI_DIAGNOSTIC_MODE=1` by default. ESP-IDF initializes configured PSRAM at boot; diagnostic startup verifies the SPIRAM heap, initializes the existing embedded model, and runs its known-image classifier self-test. It first configures the established UNO request output LOW. Then it reports the camera UART, RCWL, each servo, OLED, and each of the four ultrasonic channels as not initialized in diagnostic mode, and remains in a delay-only loop. It does not start the normal controller, initialize peripheral drivers, or invoke servo/movement operations.
+Current defaults in `config/board_config.h` set `WEJ_AI_DIAGNOSTIC_MODE=0` and `WEJ_SAFE_PERIPHERAL_INIT_MODE=1`. Startup initializes the existing model/classifier and known-image self-test, configures RCWL GPIO7 as input, prepares all four HC-SR04 TRIG/ECHO GPIO pairs with TRIG held LOW, and reports each peripheral. HC-SR04 measurements are separately hard-locked by `WEJ_ULTRASONIC_MEASUREMENTS_ENABLED=0` until wiring and ECHO level compatibility are verified. OLED initialization is attempted only if a verified configured backend exists; the current panel/controller is still unidentified, so it reports unavailable without issuing panel commands. The camera UART is reported blocked by the CAM GPIO1/GPIO3 UART0 conflict.
 
-Set `WEJ_AI_DIAGNOSTIC_MODE=0` only to select normal mode. Existing fail-closed startup/interlocks and safe actuation flags are retained. `WEJ_DEBUG_NO_ACTUATION=1`, `WEJ_ENABLE_ACTUATION=0`; servo position confirmation remains unavailable, and physical actuation must not be enabled before complete hardware validation.
+This mode remains idle after peripheral setup: it does not start the normal controller, camera capture, servo outputs, rover movement requests, or motor control. `WEJ_DEBUG_NO_ACTUATION=1` and `WEJ_ENABLE_ACTUATION=0` remain unchanged. Servos are not initialized; GPIO40 is initialized LOW as a safe inactive request level and is never raised. Motor control remains assigned to the Arduino UNO.
 
 ## Main components
 
-- `main/camera.*`, `camera_protocol.*`: UART1 camera receiver and bounded image-frame/protocol handling. S3 UART pins are 17/18 as above; ESP32-CAM-side pins and physical link remain to be verified.
+- `main/camera.*`, `camera_protocol.*`: UART1 camera receiver and bounded image-frame/protocol handling. Confirmed CAM GPIO1/3 currently conflict with its UART0 console/programming configuration, so S3 UART initialization remains blocked; no physical link test is claimed.
 - `main/ai_classifier.*`, `ai_inference.*`, `image_processing.*`, `classification_logic.*`: RGB image preprocessing, preserved embedded INT8 model, and AI-only confidence/category decisions. No peripheral sensor state is present in the classification API.
 - `main/master_controller.*`, `trigger_controller.*`: single-cycle state machine and debounced RCWL motion trigger. RCWL never influences category.
 - `main/servo_controller.*`: exactly two Pan/Tilt axes behind explicit actuation gates. MG90S position feedback is unavailable; PWM acceptance is not position confirmation.
-- `main/ultrasonic_controller.*`, `ultrasonic_driver.*`: four independent HC-SR04 partition-fill channels. Sampling is limited to the existing post-sort sweep; these readings never classify waste.
+- `main/ultrasonic_controller.*`, `ultrasonic_driver.*`: four independent HC-SR04 partition-fill channels. Safe startup only configures GPIOs with TRIG LOW; measurement calls remain compile-time locked until wiring and ECHO voltage compatibility are verified. These readings never classify waste.
 - `main/oled_display.*`, `config/display_config.h`: one optional I²C display at SDA 8/SCL 9. The backend stays disabled until controller, resolution, selected address, supply and logic limits are verified.
 - `main/rover_request_signal.*`: existing active-HIGH 250 ms event request (GPIO40 → UNO D7), LOW outside the pulse. It is not a motor-control signal; the UNO owns the motor controller.
 

@@ -150,6 +150,84 @@ static bool init_hardware() {
   return true;
 }
 
+#if WEJ_SAFE_PERIPHERAL_INIT_MODE
+[[noreturn]] static void run_safe_peripheral_init_mode() {
+  std::printf("[startup] SAFE PERIPHERAL INITIALIZATION mode; AI-only diagnostic startup disabled\n");
+  std::printf("[startup] safety gates: WEJ_DEBUG_NO_ACTUATION=%d WEJ_ENABLE_ACTUATION=%d\n",
+              WEJ_DEBUG_NO_ACTUATION, WEJ_ENABLE_ACTUATION);
+
+  // Keep the UNO request line inactive before any subsystem initialization.
+  const bool request_low = initialize_rover_request_low();
+  if (!request_low)
+    std::printf("[startup] rover movement request GPIO%d LOW init FAILED; no request will be sent\n",
+                WEJ_GPIO_ROVER_MOVE_REQUEST);
+
+  const bool model_ready = wej_classifier_init();
+  std::printf("[startup] AI model/classifier initialization: %s\n",
+              model_ready ? "SUCCESS" : "UNAVAILABLE");
+  if (model_ready) {
+    const bool selftest = wej_classifier_known_image_selftest(0.05f);
+    std::printf("[startup] classifier known-image self-test: %s\n",
+                selftest ? "PASS" : "FAIL");
+  } else {
+    std::printf("[startup] classifier self-test: SKIPPED (model init unavailable)\n");
+  }
+
+  const bool rcwl_ready = configure_motion_input(WEJ_GPIO_RCWL_INPUT);
+  if (rcwl_ready) {
+    const int initial_level = gpio_get_level((gpio_num_t)WEJ_GPIO_RCWL_INPUT);
+    std::printf("[startup] RCWL-0516 motion input: INITIALIZED GPIO%d initial_level=%d; motion only\n",
+                WEJ_GPIO_RCWL_INPUT, initial_level);
+  } else {
+    std::printf("[startup] RCWL-0516 motion input: UNAVAILABLE GPIO%d configuration failed\n",
+                WEJ_GPIO_RCWL_INPUT);
+  }
+
+#if WEJ_DISPLAY_DRIVER_CONFIGURED && WEJ_DISPLAY_BACKEND_SSD1306
+  const bool oled_ready = wej_oled_init();
+  std::printf("[startup] OLED SSD1306 backend: %s SDA=GPIO%d SCL=GPIO%d\n",
+              oled_ready ? "INITIALIZED" : "UNAVAILABLE (init failed)",
+              WEJ_GPIO_OLED_SDA, WEJ_GPIO_OLED_SCL);
+#else
+  std::printf("[startup] OLED: UNAVAILABLE; no verified panel/controller backend configured (SDA=GPIO%d SCL=GPIO%d)\n",
+              WEJ_GPIO_OLED_SDA, WEJ_GPIO_OLED_SCL);
+#endif
+
+  const bool ultrasonic_gpio_ready = wej_ultrasonic_init();
+  const int trig[WEJ_PARTITION_SENSOR_COUNT] = {
+      WEJ_GPIO_PARTITION_1_TRIG, WEJ_GPIO_PARTITION_2_TRIG,
+      WEJ_GPIO_PARTITION_3_TRIG, WEJ_GPIO_PARTITION_4_TRIG};
+  const int echo[WEJ_PARTITION_SENSOR_COUNT] = {
+      WEJ_GPIO_PARTITION_1_ECHO, WEJ_GPIO_PARTITION_2_ECHO,
+      WEJ_GPIO_PARTITION_3_ECHO, WEJ_GPIO_PARTITION_4_ECHO};
+  for (unsigned i = 0; i < WEJ_PARTITION_SENSOR_COUNT; ++i) {
+    const bool channel_ready = wej_ultrasonic_channel_ready(i);
+    std::printf("[startup] HC-SR04 partition %u GPIO setup: %s TRIG=GPIO%d(LOW) ECHO=GPIO%d(input); measurement LOCKED (wiring/ECHO level unverified)\n",
+                i + 1U, channel_ready ? "INITIALIZED" : "UNAVAILABLE",
+                trig[i], echo[i]);
+  }
+  if (!ultrasonic_gpio_ready)
+    std::printf("[startup] HC-SR04 GPIO setup incomplete; check per-channel status above\n");
+
+#if WEJ_CAM_UART0_CONSOLE_CONFLICT
+  std::printf("[startup] camera UART: BLOCKED; CAM GPIO1/GPIO3 conflict with CAM UART0 console/programming; S3 UART1 GPIO%d/GPIO%d not initialized\n",
+              WEJ_GPIO_CAMERA_UART_TX, WEJ_GPIO_CAMERA_UART_RX);
+#else
+  const bool camera_uart_ready = wej_camera_init();
+  std::printf("[startup] camera UART1: %s S3 TX=GPIO%d -> CAM RX; S3 RX=GPIO%d <- CAM TX baud=%u\n",
+              camera_uart_ready ? "INITIALIZED" : "UNAVAILABLE",
+              WEJ_GPIO_CAMERA_UART_TX, WEJ_GPIO_CAMERA_UART_RX,
+              (unsigned)WEJ_CAMERA_UART_BAUD);
+#endif
+
+  std::printf("[startup] servo outputs: NOT INITIALIZED (actuation gates disabled)\n");
+  std::printf("[startup] rover movement request: held LOW; no movement request will be issued\n");
+  std::printf("[startup] motor control: NOT INITIALIZED here; remains assigned to Arduino UNO\n");
+  std::printf("[startup] safe peripheral initialization complete; controller/capture/sonar measurements remain idle\n");
+  for (;;) vTaskDelay(pdMS_TO_TICKS(1000));
+}
+#endif
+
 #if WEJ_AI_DIAGNOSTIC_MODE
 static bool diagnostic_hold_rover_request_low(void*) {
   return initialize_rover_request_low();
@@ -352,6 +430,9 @@ static void cycle_result(bool success, WejDestination destination, float confide
 } // namespace
 
 extern "C" void app_main(void) {
+#if WEJ_SAFE_PERIPHERAL_INIT_MODE
+  run_safe_peripheral_init_mode();
+#else
 #if WEJ_AI_DIAGNOSTIC_MODE
   run_ai_diagnostic_mode();
 #endif
@@ -373,5 +454,6 @@ extern "C" void app_main(void) {
     wej_rover_request_signal_tick(&g_rover_request_signal, tick);
     vTaskDelay(pdMS_TO_TICKS(20));
   }
+#endif // WEJ_SAFE_PERIPHERAL_INIT_MODE
 }
 #endif

@@ -2,6 +2,7 @@
 
 #include <cstdlib>
 #include <cstring>
+#include "../config/board_config.h"
 #include "../config/gpio_config.h"
 #include "../config/master_config.h"
 #include "camera_protocol.h"
@@ -91,6 +92,12 @@ bool wej_camera_init(void) {
   g_initialized = false;
   g_last_error = WEJ_CAMERA_ERROR_NOT_INITIALIZED;
 #if defined(ESP_PLATFORM)
+#if WEJ_CAM_UART0_CONSOLE_CONFLICT
+  // GPIO1/GPIO3 at the CAM endpoint are still assigned to UART0 console and
+  // programming. Never install the S3-facing UART1 link until that is resolved.
+  g_last_error = WEJ_CAMERA_ERROR_UART;
+  return false;
+#endif
   if (WEJ_GPIO_CAMERA_UART_TX < 0 || WEJ_GPIO_CAMERA_UART_RX < 0 ||
       WEJ_GPIO_CAMERA_UART_TX == WEJ_GPIO_CAMERA_UART_RX) {
     g_last_error = WEJ_CAMERA_ERROR_UART;

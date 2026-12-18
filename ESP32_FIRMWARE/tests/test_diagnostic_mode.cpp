@@ -1,12 +1,17 @@
 #include <cassert>
 #include <cstdio>
 #include "../config/board_config.h"
+#include "../config/sensor_config.h"
 #include "../main/diagnostic_mode.h"
 
-static_assert(WEJ_AI_DIAGNOSTIC_MODE == 1,
-              "safe AI-only diagnostic mode is the checked-in default");
+static_assert(WEJ_AI_DIAGNOSTIC_MODE == 0 && WEJ_SAFE_PERIPHERAL_INIT_MODE == 1,
+              "safe peripheral initialization replaces AI-only startup by default");
 static_assert(WEJ_DEBUG_NO_ACTUATION == 1 && WEJ_ENABLE_ACTUATION == 0,
-              "diagnostic verification must retain disabled actuation gates");
+              "peripheral initialization must retain disabled actuation gates");
+static_assert(WEJ_CAM_UART0_CONSOLE_CONFLICT == 1,
+              "camera UART must remain blocked while CAM GPIO1/GPIO3 serve UART0");
+static_assert(WEJ_ULTRASONIC_MEASUREMENTS_ENABLED == 0,
+              "HC-SR04 trigger pulses/readings stay locked pending electrical verification");
 
 struct Fake {
   bool request_low_ok = true;
