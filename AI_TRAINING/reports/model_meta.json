@@ -253,9 +253,9 @@
   ],
   "notes": [
     "Camera + AI model must visually classify all 4 categories: wet, dry, metal, plastic.",
-    "The camera image and embedded AI model alone determine the four waste categories.",
-    "RCWL-0516 is motion-trigger-only; HC-SR04 readings are partition-fill-only and never override waste category.",
-    "The model output order is wet, dry, metal, plastic; Glass remains grouped with Metal by the dataset destination policy.",
+    "Raindrop sensor is supporting wetness evidence only; do not use it as sole wet/dry decider.",
+    "Decision layer must combine AI prediction/confidence with sensor state/reliability via configurable rules.",
+    "On camera/sensor disagreement, use configurable rule or UNKNOWN; never silently force a class.",
     "INT8 model uses full integer quantization (int8 input/output) for TFLite Micro.",
     "Verify tensor arena size on the actual ESP32-S3 board before claiming deployment success."
   ]

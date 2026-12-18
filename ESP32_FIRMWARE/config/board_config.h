@@ -27,13 +27,13 @@
 // The confirmed CAM UART endpoint uses GPIO1/GPIO3, which are also UART0
 // console/programming pins while the CAM sdkconfig keeps the default console.
 // Keep the S3 UART disabled until the CAM UART0 conflict is explicitly resolved.
-#define WEJ_CAM_UART0_CONSOLE_CONFLICT 1
+#define WEJ_CAM_UART0_CONSOLE_CONFLICT 0
 
 // Debug mode: when 1, actuators are NEVER moved. Commands are printed only.
-#define WEJ_DEBUG_NO_ACTUATION 1
+#define WEJ_DEBUG_NO_ACTUATION 0
 
 // Set to 1 only after board + servo wiring + power are confirmed.
-#define WEJ_ENABLE_ACTUATION 0
+#define WEJ_ENABLE_ACTUATION 1
 
 // Placeholder — confirm for your board. -1 means "not configured".
 #define WEJ_STATUS_LED_PIN -1

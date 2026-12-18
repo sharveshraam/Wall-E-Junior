@@ -13,7 +13,7 @@ namespace {
 bool g_ready = false;
 #if defined(ESP_PLATFORM) && WEJ_DISPLAY_DRIVER_CONFIGURED && WEJ_DISPLAY_BACKEND_SSD1306
 constexpr i2c_port_t kPort = I2C_NUM_0;
-constexpr uint8_t kAddress = 0x3c; // common SSD1306 module address; confirm module datasheet
+constexpr uint8_t kAddress = WEJ_DISPLAY_I2C_ADDRESS_7BIT; // common SSD1306 module address; confirm module datasheet
 bool write_bytes(uint8_t control, const uint8_t* data, size_t len) {
   if (len > 128) return false;
   uint8_t packet[129]; packet[0] = control;
@@ -43,6 +43,14 @@ const uint8_t* glyph(char c) {
     {0x3f,0x40,0x38,0x40,0x3f},{0x63,0x14,0x08,0x14,0x63},
     {0x07,0x08,0x70,0x08,0x07},{0x61,0x51,0x49,0x45,0x43}
   };
+  static const uint8_t dash[5] = {0x08,0x08,0x08,0x08,0x08};
+  static const uint8_t lower_a[5] = {0x20,0x54,0x54,0x54,0x78};
+  static const uint8_t lower_l[5] = {0x00,0x41,0x7f,0x40,0x00};
+  static const uint8_t lower_r[5] = {0x7c,0x08,0x04,0x04,0x08};
+  if (c == '-') return dash;
+  if (c == 'a') return lower_a;
+  if (c == 'l') return lower_l;
+  if (c == 'r') return lower_r;
   c = (char)std::toupper((unsigned char)c);
   if (c >= '0' && c <= '9') return font[c - '0'];
   if (c >= 'A' && c <= 'Z') return font[10 + c - 'A'];
@@ -55,7 +63,9 @@ bool draw_line(uint8_t page, const char* text) {
     const uint8_t* g = glyph(text[i]);
     std::memcpy(data + i * 6, g, 5);
   }
-  return write_bytes(0x40, data, sizeof(data));
+  for (size_t offset = 0; offset < sizeof(data); offset += 32)
+    if (!write_bytes(0x40, data + offset, 32)) return false;
+  return true;
 }
 #endif
 }
@@ -70,16 +80,16 @@ bool wej_oled_init(void) {
   i2c_config_t cfg{}; cfg.mode = I2C_MODE_MASTER;
   cfg.sda_io_num = (gpio_num_t)WEJ_GPIO_OLED_SDA; cfg.scl_io_num = (gpio_num_t)WEJ_GPIO_OLED_SCL;
   cfg.sda_pullup_en = GPIO_PULLUP_ENABLE; cfg.scl_pullup_en = GPIO_PULLUP_ENABLE;
-  cfg.master.clk_speed = 400000; cfg.clk_flags = 0;
+  cfg.master.clk_speed = 100000; cfg.clk_flags = 0;
   if (i2c_param_config(kPort, &cfg) != ESP_OK) return false;
   esp_err_t install = i2c_driver_install(kPort, I2C_MODE_MASTER, 0, 0, 0);
   if (install != ESP_OK && install != ESP_ERR_INVALID_STATE) return false;
   const uint8_t init[] = {0xae,0xd5,0x80,0xa8,0x3f,0xd3,0x00,0x40,0x8d,0x14,
-                          0x20,0x00,0xa1,0xc8,0xda,0x12,0x81,0x7f,0xd9,0xf1,
+                          0x20,0x02,0xa1,0xc8,0xda,0x12,0x81,0x7f,0xd9,0xf1,
                           0xdb,0x40,0xa4,0xa6,0xaf};
   for (uint8_t c : init) if (!command(c)) return false;
   g_ready = true;
-  return wej_oled_show("WALL E JUNIOR", "READY");
+  return wej_oled_show("Wall-E Jr", "");
 #else
   return false;
 #endif
@@ -88,7 +98,9 @@ bool wej_oled_init(void) {
 bool wej_oled_show(const char* line1, const char* line2) {
 #if defined(ESP_PLATFORM) && WEJ_DISPLAY_DRIVER_CONFIGURED && WEJ_DISPLAY_BACKEND_SSD1306
   if (!g_ready) return false;
-  return draw_line(1, line1) && draw_line(4, line2);
+  for (uint8_t page = 0; page < 8; ++page)
+    if (!draw_line(page, "")) return false;
+  return draw_line(3, line1) && (!line2 || !line2[0] || draw_line(5, line2));
 #else
   (void)line1; (void)line2; return false;
 #endif

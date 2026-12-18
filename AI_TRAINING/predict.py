@@ -8,10 +8,10 @@ Runs the visual classifier on one image and prints:
 - uncertainty / UNKNOWN status (based on confidence threshold)
 
 IMPORTANT:
-- This is the CAMERA/VISUAL model prediction used for waste categories.
-- Runtime category decisions use only this model output and confidence.
-- RCWL and ultrasonic sensing have separate trigger/fill roles and never
-  override a category.
+- This is the CAMERA/VISUAL model prediction only.
+- It does NOT read the raindrop sensor.
+- The final embedded decision layer combines visual prediction + sensor
+  evidence using configurable rules (see firmware classification_logic).
 
 Run:
     python AI_TRAINING/predict.py --model AI_TRAINING/models/best_model.keras --image path/to/image.jpg
@@ -136,7 +136,7 @@ def format_prediction(
         "probabilities": {name: float(probs[i]) for i, name in enumerate(class_names)},
         "probabilities_percent": {name: round(float(probs[i]) * 100.0, 2) for i, name in enumerate(class_names)},
         "status": "UNKNOWN" if is_uncertain else "OK",
-        "note": "Waste-category prediction is based only on camera input and the AI model.",
+        "note": "Visual prediction only. Final routing must also consider raindrop sensor evidence via configurable decision rules.",
     }
     return result
 

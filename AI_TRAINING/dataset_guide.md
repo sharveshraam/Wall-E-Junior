@@ -19,7 +19,7 @@ This includes visually distinguishing:
 - **Wet** waste (looks wet/damp/soiled with moisture cues)
 - **Dry** waste (looks dry)
 
-The camera image is the only runtime source for waste-category classification. No sensor reading is a label source, supporting category evidence, or decision-time override; RCWL and ultrasonic functions remain separate.
+The raindrop sensor is **not** the label source and **not** the sole wet/dry decider. It is only supporting evidence at decision time.
 
 ## 3) Collecting real images
 

@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstring>
 #include "driver/gpio.h"
+#include "driver/uart.h"
 #include "esp_heap_caps.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -151,6 +152,45 @@ static bool init_hardware() {
 }
 
 #if WEJ_SAFE_PERIPHERAL_INIT_MODE
+static void bench_control_task(void*) {
+  if (!uart_is_driver_installed(UART_NUM_0)) {
+    const esp_err_t err = uart_driver_install(UART_NUM_0, 256, 0, 0, nullptr, 0);
+    if (err != ESP_OK) {
+      std::printf("[control] console input unavailable: %d\n", (int)err);
+      vTaskDelete(nullptr);
+      return;
+    }
+  }
+  const bool servo_ready = wej_servo_init();
+  std::printf("[control] servo PWM=%s; commands: pan 45..135, tilt 30..150, rover\n",
+              servo_ready ? "ready" : "failed");
+  char line[48]{};
+  size_t length = 0;
+  for (;;) {
+    uint8_t ch = 0;
+    if (uart_read_bytes(UART_NUM_0, &ch, 1, pdMS_TO_TICKS(20)) == 1) {
+      if (ch == '\r' || ch == '\n') {
+        line[length] = 0;
+        int angle = -1;
+        if (length && std::sscanf(line, "pan %d", &angle) == 1 && angle >= 45 && angle <= 135)
+          std::printf("[control] pan %d: %s\n", angle,
+                      wej_servo_write(WEJ_SERVO_AXIS_PAN, angle) ? "PWM sent" : "failed");
+        else if (length && std::sscanf(line, "tilt %d", &angle) == 1 && angle >= 30 && angle <= 150)
+          std::printf("[control] tilt %d: %s\n", angle,
+                      wej_servo_write(WEJ_SERVO_AXIS_TILT, angle) ? "PWM sent" : "failed");
+        else if (std::strcmp(line, "rover") == 0) {
+          const uint32_t now = (uint32_t)(esp_timer_get_time() / 1000ULL);
+          std::printf("[control] rover request: %s\n",
+                      wej_rover_request_signal_start(&g_rover_request_signal, now) ? "pulse sent" : "failed");
+        } else if (length) std::printf("[control] unknown command or angle out of range\n");
+        length = 0;
+      } else if (length < sizeof(line) - 1) line[length++] = (char)ch;
+      else length = 0;
+    }
+    wej_rover_request_signal_tick(&g_rover_request_signal,
+                                  (uint32_t)(esp_timer_get_time() / 1000ULL));
+  }
+}
 [[noreturn]] static void run_safe_peripheral_init_mode() {
   std::printf("[startup] SAFE PERIPHERAL INITIALIZATION mode; AI-only diagnostic startup disabled\n");
   std::printf("[startup] safety gates: WEJ_DEBUG_NO_ACTUATION=%d WEJ_ENABLE_ACTUATION=%d\n",
@@ -220,10 +260,49 @@ static bool init_hardware() {
               (unsigned)WEJ_CAMERA_UART_BAUD);
 #endif
 
-  std::printf("[startup] servo outputs: NOT INITIALIZED (actuation gates disabled)\n");
-  std::printf("[startup] rover movement request: held LOW; no movement request will be issued\n");
+  if (request_low) xTaskCreate(bench_control_task, "bench_control", 4096, nullptr, 4, nullptr);
+  std::printf("[startup] rover request waits for manual command\n");
   std::printf("[startup] motor control: NOT INITIALIZED here; remains assigned to Arduino UNO\n");
-  std::printf("[startup] safe peripheral initialization complete; controller/capture/sonar measurements remain idle\n");
+  std::printf("[startup] safe peripheral initialization complete; camera diagnostic enabled, actuation idle\n");
+  bool last_motion = false;
+  bool have_motion = false;
+  for (;;) {
+    if (rcwl_ready) {
+      const bool motion = gpio_get_level((gpio_num_t)WEJ_GPIO_RCWL_INPUT) == WEJ_RCWL_ACTIVE_LEVEL;
+      if (!have_motion || motion != last_motion) {
+        std::printf("[rcwl] motion=%d GPIO%d\n", motion, WEJ_GPIO_RCWL_INPUT);
+#if WEJ_DISPLAY_DRIVER_CONFIGURED && WEJ_DISPLAY_BACKEND_SSD1306
+        if (oled_ready && !wej_oled_show(motion ? "MOTION DETECTED" : "Wall-E Jr",
+                                         motion ? "CAMERA ACTIVE" : ""))
+          std::printf("[oled] display update failed\n");
+#endif
+        last_motion = motion;
+        have_motion = true;
+      }
+    }
+    if (model_ready && camera_uart_ready && wej_camera_ping()) {
+      WejFrame frame{};
+      if (!wej_camera_capture(&frame)) {
+        std::printf("[camera-test] capture failed: %s\n",
+                    wej_camera_error_name(wej_camera_last_error()));
+      } else {
+        std::printf("[camera-test] frame %ux%u bytes=%u format=%d\n",
+                    (unsigned)frame.width, (unsigned)frame.height,
+                    (unsigned)frame.bytes, frame.format);
+        const WejClassification result = wej_classifier_classify_frame(&frame);
+        wej_camera_release(&frame);
+        if (result.status == WEJ_CLASSIFY_OK && result.model_class < WEJ_MODEL_NUM_CLASSES)
+          std::printf("[camera-test] class=%s confidence=%.3f\n",
+                      wej_class_name(result.model_class), (double)result.confidence);
+        else
+          std::printf("[camera-test] classification failed status=%d\n", (int)result.status);
+      }
+    } else {
+      std::printf("[camera-test] skipped: model=%d uart=%d or ping failed\n",
+                  model_ready, camera_uart_ready);
+    }
+    vTaskDelay(pdMS_TO_TICKS(3000));
+  }
   for (;;) vTaskDelay(pdMS_TO_TICKS(1000));
 }
 #endif

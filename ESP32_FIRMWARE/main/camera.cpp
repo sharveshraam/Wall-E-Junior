@@ -1,6 +1,7 @@
 #include "camera.h"
 
 #include <cstdlib>
+#include <cstdio>
 #include <cstring>
 #include "../config/board_config.h"
 #include "../config/gpio_config.h"
@@ -45,6 +46,7 @@ bool read_packet(uint32_t timeout_ms, WejProtoHeader* header,
                  uint8_t payload[WEJ_PROTO_MAX_PAYLOAD], uint16_t* payload_len) {
   if (!header || !payload || !payload_len) return false;
   const int64_t deadline = esp_timer_get_time() + (int64_t)timeout_ms * 1000;
+  unsigned received = 0, invalid = 0;
   while (esp_timer_get_time() < deadline) {
     uint8_t byte = 0;
     const int64_t left_us = deadline - esp_timer_get_time();
@@ -54,12 +56,14 @@ bool read_packet(uint32_t timeout_ms, WejProtoHeader* header,
     if (wait_ms && wait_ticks == 0) wait_ticks = 1;
     const int got = uart_read_bytes(kCameraUart, &byte, 1, wait_ticks);
     if (got != 1) continue;
+    ++received;
     if (!wej_proto_parser_push(&g_parser, byte)) continue;
 
     const uint8_t* decoded = nullptr;
     uint16_t decoded_len = 0;
     if (!wej_proto_decode(g_parser.buf, g_parser.len, header, &decoded, &decoded_len) ||
         decoded_len > WEJ_PROTO_MAX_PAYLOAD) {
+      ++invalid;
       wej_proto_parser_init(&g_parser);
       continue;
     }
@@ -68,6 +72,7 @@ bool read_packet(uint32_t timeout_ms, WejProtoHeader* header,
     wej_proto_parser_init(&g_parser);
     return true;
   }
+  std::printf("[camera-uart] receive timeout: bytes=%u invalid_frames=%u\n", received, invalid);
   return false;
 }
 
@@ -163,6 +168,16 @@ bool wej_camera_capture(WejFrame* frame) {
     return false;
   }
   if (header.type == WEJ_MSG_ERROR) {
+    if (payload_len >= 2) {
+      std::printf("[camera] CAM error code=%u", (unsigned)wej_decode_u16_le(payload));
+      if (payload_len >= 8) {
+        const uint32_t err = (uint32_t)payload[4] | ((uint32_t)payload[5] << 8) |
+                             ((uint32_t)payload[6] << 16) | ((uint32_t)payload[7] << 24);
+        std::printf(" driver_status=%u esp_error=0x%lx",
+                    (unsigned)wej_decode_u16_le(payload + 2), (unsigned long)err);
+      }
+      std::printf("\n");
+    }
     g_last_error = WEJ_CAMERA_ERROR_REMOTE;
     return false;
   }
@@ -371,4 +386,26 @@ const char* wej_camera_error_name(WejCameraError e) {
     case WEJ_CAMERA_ERROR_NO_MEMORY: return "out_of_memory";
     default: return "unknown";
   }
+}
+
+bool wej_camera_ping(void) {
+#if defined(ESP_PLATFORM)
+  if (!g_initialized) return false;
+  const uint16_t seq = ++g_sequence;
+  (void)uart_flush_input(kCameraUart);
+  wej_proto_parser_init(&g_parser);
+  if (!write_packet(WEJ_MSG_PING, seq, nullptr, 0)) {
+    std::printf("[camera-ping] TX failed\n");
+    return false;
+  }
+  WejProtoHeader reply{};
+  uint8_t payload[WEJ_PROTO_MAX_PAYLOAD];
+  uint16_t len = 0;
+  const bool ok = read_packet(2000, &reply, payload, &len) &&
+                  reply.type == WEJ_MSG_PONG && reply.seq == seq && len == 0;
+  std::printf("[camera-ping] %s\n", ok ? "PONG received" : "no valid PONG");
+  return ok;
+#else
+  return false;
+#endif
 }

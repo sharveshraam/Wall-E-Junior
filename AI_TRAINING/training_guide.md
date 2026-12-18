@@ -11,7 +11,7 @@ The camera + AI model must visually classify **all 4** categories:
 3. `metal`
 4. `plastic`
 
-The camera image and ESP32-S3 model alone determine waste categories. Firmware decisions use model output and confidence; RCWL motion and ultrasonic fill data are separate control functions and never override a category. The existing four-class model (`wet`, `dry`, `metal`, `plastic`) is not being retrained for this hardware correction.
+The raindrop sensor is **supporting evidence only**. It does **not** replace the camera's wet/dry classification. The final firmware decision layer combines AI prediction + confidence + sensor state + sensor reliability using configurable rules (and may return `UNKNOWN` on disagreement).
 
 ## 1) Prerequisites
 
@@ -186,7 +186,7 @@ What it does:
 - prints top prediction + confidence
 - returns `UNKNOWN` when confidence is below threshold (does **not** force a class)
 
-This is **visual prediction only**. Sensor measurements are outside the model/classification path.
+This is **visual prediction only** (no raindrop sensor).
 
 ## 10) Export for ESP32-S3 (TFLite + INT8 + C array)
 
@@ -268,4 +268,4 @@ pip install -r AI_TRAINING/requirements.txt
 
 - Do not claim real-world accuracy from the synthetic smoke test.
 - Do not claim ESP32 deployment works until the model is built, flashed, and measured on the actual board.
-- The `wet`/`dry` training labels are visual dataset categories, not guaranteed physical moisture measurements; do not claim objective moisture detection without validated image data.
+- Do not claim sensor-based moisture accuracy until the raindrop plate is calibrated on real hardware.

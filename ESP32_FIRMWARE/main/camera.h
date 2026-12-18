@@ -26,6 +26,7 @@ typedef struct {
 
 bool wej_camera_init(void);
 bool wej_camera_capture(WejFrame* frame);
+bool wej_camera_ping(void);
 void wej_camera_release(WejFrame* frame);
 void wej_camera_deinit(void);
 WejCameraError wej_camera_last_error(void);

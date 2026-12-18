@@ -102,24 +102,21 @@ Protocol implemented in firmware: `ESP32_FIRMWARE/main/camera_protocol.*`
 - Prefer capturing/resizing on ESP32-CAM and sending RGB565 or grayscale chunks.
 - Firmware includes host-tested RGB565->RGB888->int8 preprocessing (`image_processing.*`).
 
-## 5) Confirmed hardware wiring safety (before test)
+## 5) Sensor wiring safety (before hardware test)
 
-- Four HC-SR04 ECHO signals are commonly 5 V: level-shift/divide each to <=3.3 V before the S3; do not connect raw ECHO.
-- Verify RCWL OUT voltage and supply before connecting its motion-trigger input.
-- Verify OLED controller and supply/logic compatibility before enabling its display backend.
-- Servos and motors need appropriately rated separate supplies and common-ground review; the Arduino UNO owns motor control.
-- Keep `WEJ_DEBUG_NO_ACTUATION=1` and `WEJ_ENABLE_ACTUATION=0` until the complete assembly has been validated.
-- Camera UART mapping on S3 is RX17/TX18; cross to actual CAM TX/RX after verifying CAM-side pin availability. Do not infer CAM pins.
+- Raindrop sensor AO to ESP32-S3 ADC: **3.3V only**.
+- Inductive proximity sensor (LJ12A3 NPN): **do not connect NPN output directly to ESP32 GPIO** without confirming voltage/level shifting. Use proper interface (optocoupler/divider/transistor stage) per datasheet.
+- Servos/Motors: separate power, common ground, adequate current.
+- Keep `WEJ_DEBUG_NO_ACTUATION=1` and `WEJ_ENABLE_ACTUATION=0` until verified.
 
 ## 6) First hardware bring-up order
 
-1. Build/flash ESP32-S3 firmware with actuation disabled.
-2. Confirm diagnostic logs, PSRAM, model init and known-image self-test.
-3. Verify board pin exposure and safe levels before connecting mapped peripherals.
-4. Bring up ESP32-CAM capture separately and verify its actual board/sensor.
-5. Cross UART endpoints (S3 TX18 -> CAM RX, CAM TX -> S3 RX17) and test a frame transfer.
-6. Run end-to-end camera-frame inference on the S3; category output must be AI-only.
-7. Verify RCWL as a motion trigger and HC-SR04s as fill sensors only.
-8. Validate Pan/Tilt power, mechanical limits and position feedback.
-9. Integrate the existing S3 GPIO40 -> UNO D7 request with the real UNO motor controller; do not implement motor control on the S3.
-10. Enable servo routing only after the full safety review passes.
+1. Build/flash ESP32-S3 firmware (no actuation)
+2. Confirm serial logs + model init + arena usage
+3. Run inference on a built-in/static test frame
+4. Bring up ESP32-CAM capture separately
+5. Transfer one frame over UART using protocol
+6. Run end-to-end inference on received frame
+7. Add raindrop sensor calibration
+8. Add inductive sensor (with safe level interface)
+9. Enable servo routing only after safe tests pass

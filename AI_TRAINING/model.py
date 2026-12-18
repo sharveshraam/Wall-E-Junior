@@ -11,9 +11,8 @@ Supported models (select via config.MODEL_NAME):
 Design notes:
 - The model outputs a SOFTMAX probability vector over config.CLASS_NAMES.
 - Exactly 4 classes by default: wet, dry, metal, plastic.
-- The model performs visual classification only. Runtime waste-category
-  decisions use only camera-derived model output and confidence; sensors do not
-  provide evidence or overrides in the decision layer.
+- The model does VISUAL classification only. It does NOT read the raindrop
+  sensor. Sensor fusion happens in the decision layer (firmware/configurable).
 - Transfer learning is used for MobileNetV1 when config.USE_PRETRAINED_WEIGHTS
   is True (ImageNet weights, then fine-tuning).
 """

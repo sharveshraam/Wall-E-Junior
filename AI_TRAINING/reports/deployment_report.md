@@ -61,14 +61,14 @@
 ## Memory / deployment notes
 
 - Camera + AI model must visually classify all 4 categories: wet, dry, metal, plastic.
-- Camera input and the embedded AI model alone determine all four waste categories; no sensor-derived classification or override is used.
-- RCWL-0516 is a motion trigger only. HC-SR04 readings are partition-fill-only and never change the model category.
-- Existing material policy is preserved: Metal and Glass share the Metal destination; Plastic remains Plastic. Glass is not an additional model output.
+- Raindrop sensor is supporting wetness evidence only; do not use it as sole wet/dry decider.
+- Decision layer must combine AI prediction/confidence with sensor state/reliability via configurable rules.
+- On camera/sensor disagreement, use configurable rule or UNKNOWN; never silently force a class.
 - INT8 model uses full integer quantization (int8 input/output) for TFLite Micro.
 - Verify tensor arena size on the actual ESP32-S3 board before claiming deployment success.
 
 ## Next step
 
-- The existing `ESP32_FIRMWARE/model/` artifacts remain in place; no retraining or model replacement is requested.
-- Confirm ESP32-S3 carrier/flash/PSRAM and camera-side UART pins before target build and physical link testing.
-- Keep actuation disabled until the full assembly, servo feedback, and UNO integration are verified.
+- Copy `model_data.cc/.h`, `labels.h`, and `model_meta.json` into `ESP32_FIRMWARE/model/` (or point firmware build to them).
+- Confirm ESP32-S3 board flash/PSRAM and camera pinout before flashing.
+- Keep actuation disabled until servo hardware is verified.

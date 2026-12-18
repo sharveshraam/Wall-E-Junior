@@ -1,6 +1,6 @@
 # Arduino rover movement-request input (integration adapter)
 
-The Arduino UNO is responsible for motor control, but the repository contains no UNO `.ino` or motor movement-controller state machine to call. This directory supplies only the tested, nonblocking edge/re-arm logic and Arduino pin adapter; it deliberately contains no motor commands and cannot replace or start the missing movement state machine by itself.
+Repository branch inspection found no Arduino `.ino` or rover movement-controller source on the active branch, `main`, `arena/47928a00-wall-e-junior`, or `arena/52f9a5a2-wall-e-junior`. The repository documents an L298N/four-BO-motor rover, but does not contain the controller state machine to call. This directory therefore supplies only the tested, nonblocking edge/re-arm logic and Arduino pin adapter; it deliberately contains no motor commands and cannot replace or start a missing movement state machine by itself.
 
 ## Wiring contract
 

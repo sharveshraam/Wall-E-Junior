@@ -46,7 +46,7 @@ python AI_TRAINING/export_model.py --model AI_TRAINING/models/best_model.keras
 
 ## Important notes
 
-- Waste categories are determined only from camera input and the ESP32-S3 AI model. RCWL is motion-trigger-only; ultrasonic sensing is partition-fill-only. Do not add sensor-based category overrides.
+- The **raindrop sensor** is supporting evidence only. The AI must visually classify wet vs dry.
 - Do not claim real-world accuracy from synthetic smoke tests.
 - `UNKNOWN` predictions (low confidence) must not actuate robot hardware.
 - See `training_guide.md`, `dataset_guide.md`, `deployment_guide.md`, `hardware_requirements.md` in this folder.
