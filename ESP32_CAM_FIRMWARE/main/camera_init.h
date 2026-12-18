@@ -11,7 +11,7 @@ typedef enum {
   WEJ_CAM_ERR_SENSOR_NOT_FOUND,
   WEJ_CAM_ERR_NO_FRAME,
   WEJ_CAM_ERR_INVALID_FRAME,
-  WEJ_CAM_ERR_FRAME_TOO_LARGE
+  WEJ_CAM_STATUS_FRAME_TOO_LARGE
 } WejCamStatus;
 
 bool wej_cam_camera_init(void);

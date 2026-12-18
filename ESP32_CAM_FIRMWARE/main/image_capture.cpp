@@ -33,7 +33,7 @@ bool wej_cam_capture_frame(WejCapturedFrame* captured) {
     return false;
   }
   if (fb->len > WEJ_CAM_MAX_FRAME_BYTES) {
-    captured->status = WEJ_CAM_ERR_FRAME_TOO_LARGE;
+    captured->status = WEJ_CAM_STATUS_FRAME_TOO_LARGE;
     ESP_LOGE(kTag, "frame too large: %u > %u", (unsigned)fb->len,
              (unsigned)WEJ_CAM_MAX_FRAME_BYTES);
     esp_camera_fb_return(fb);

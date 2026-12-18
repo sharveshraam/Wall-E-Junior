@@ -4,6 +4,7 @@
 #include "image_capture.h"
 #include "image_transfer.h"
 #include "camera_protocol.h"
+#include "config/camera_board_config.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -39,7 +40,7 @@ void handle_request(const WejProtoHeader& request, uint16_t payload_len,
   WejCapturedFrame captured{};
   if (!wej_cam_capture_frame(&captured)) {
     ESP_LOGE(kTag, "capture failed: %s", wej_cam_status_name(captured.status));
-    const uint16_t code = captured.status == WEJ_CAM_ERR_FRAME_TOO_LARGE
+    const uint16_t code = captured.status == WEJ_CAM_STATUS_FRAME_TOO_LARGE
                               ? WEJ_CAM_ERR_FRAME_TOO_LARGE
                               : WEJ_CAM_ERR_CAPTURE_FAILED;
     send_error(request.seq, code);

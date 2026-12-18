@@ -132,7 +132,7 @@ const char* wej_cam_status_name(WejCamStatus status) {
     case WEJ_CAM_ERR_SENSOR_NOT_FOUND: return "sensor_not_found";
     case WEJ_CAM_ERR_NO_FRAME: return "no_frame";
     case WEJ_CAM_ERR_INVALID_FRAME: return "invalid_frame";
-    case WEJ_CAM_ERR_FRAME_TOO_LARGE: return "frame_too_large";
+    case WEJ_CAM_STATUS_FRAME_TOO_LARGE: return "frame_too_large";
     default: return "unknown";
   }
 }

@@ -6,6 +6,9 @@
 
 #include "../main/camera_protocol.h"
 
+static_assert(WEJ_CAM_ERR_FRAME_TOO_LARGE == 5,
+              "shared protocol error code must remain wire-compatible");
+
 static void test_crc16_basic() {
   const uint8_t data[] = {1,2,3,4,5};
   uint16_t a = wej_crc16(data, sizeof(data));
