@@ -1,6 +1,7 @@
 #include "master_controller.h"
 
 #if defined(ESP_PLATFORM)
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include "driver/gpio.h"
@@ -16,7 +17,9 @@
 #include "../config/sensor_config.h"
 #include "ai_classifier.h"
 #include "camera.h"
+#include "inductive_sensor.h"
 #include "oled_display.h"
+#include "raindrop_sensor.h"
 #include "servo_controller.h"
 #include "ultrasonic_driver.h"
 
@@ -70,6 +73,13 @@ static bool init_hardware() {
                 wej_camera_error_name(wej_camera_last_error()));
     return false;
   }
+  // These modules are wired/calibrated only when their hardware profile is
+  // verified. Their unavailable state is diagnostic; it does not fake readings.
+  const bool moisture_ready = wej_raindrop_init();
+  const bool inductive_ready = wej_inductive_init();
+  std::printf("[startup] raindrop=%s inductive=%s (unavailable means UNKNOWN)\n",
+              moisture_ready ? "ready" : "NOT CONNECTED/NOT CALIBRATED",
+              inductive_ready ? "ready" : "NOT CONNECTED/NOT CALIBRATED");
   if (!wej_ultrasonic_init()) {
     std::printf("[startup] four-bin ultrasonic init failed; standby prohibited\n");
     return false;
@@ -101,8 +111,41 @@ static WejClassification capture_and_classify() {
     std::printf("[camera] capture failed: %s\n", wej_camera_error_name(error));
     return {status, WEJ_CLASS_UNKNOWN, 0.0f};
   }
-  const WejClassification result = wej_classifier_classify_frame(&frame);
+  WejClassification result = wej_classifier_classify_frame(&frame);
   wej_camera_release(&frame);
+  if (result.status != WEJ_CLASSIFY_OK || result.model_class >= WEJ_MODEL_NUM_CLASSES ||
+      !std::isfinite(result.confidence) || result.confidence < 0.0f || result.confidence > 1.0f) {
+    if (result.status == WEJ_CLASSIFY_OK) result.status = WEJ_CLASSIFY_MALFORMED_RESULT;
+    return result;
+  }
+
+  const WejSensorReading moisture = wej_raindrop_read();
+  const WejInductiveReading inductive = wej_inductive_read();
+  WejInputs inputs{};
+  inputs.predicted_class = static_cast<WejClass>(result.model_class);
+  inputs.confidence = result.confidence;
+  inputs.sensor_state = moisture.state;
+  inputs.sensor_reliable = moisture.ok && moisture.reliable;
+  inputs.sensor_raw = moisture.raw_adc;
+  inputs.sensor_value_norm = 0.0f; // no calibrated normalization is claimed
+  inputs.inductive_state = inductive.state;
+  inputs.inductive_reliable = inductive.ok && inductive.reliable;
+  inputs.inductive_raw = inductive.raw_level;
+  const WejDecisionPolicy policy = wej_default_decision_policy();
+  const WejDecision decision = wej_decide(&inputs, &policy);
+  if (decision.route_class == WEJ_CLASS_UNKNOWN || !decision.safe_to_actuate) {
+    result.status = decision.status == WEJ_DECISION_UNKNOWN_SENSOR_UNRELIABLE
+                        ? WEJ_CLASSIFY_SENSOR_UNAVAILABLE
+                        : WEJ_CLASSIFY_DECISION_UNKNOWN;
+    std::printf("[decision] UNKNOWN: %s (sensor_fault=%s)\n", decision.reason,
+                decision.sensor_fault ? "yes" : "no");
+    return result;
+  }
+  if (decision.route_class != inputs.predicted_class) {
+    std::printf("[decision] raindrop overrode moisture class %u -> %u\n",
+                (unsigned)inputs.predicted_class, (unsigned)decision.route_class);
+  }
+  result.model_class = static_cast<uint8_t>(decision.route_class);
   return result;
 }
 static bool servo_write(WejServoAxis axis, uint8_t degrees) {

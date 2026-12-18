@@ -5,11 +5,10 @@ idf_component_register(
     "image_capture.cpp"
     "image_transfer.cpp"
     "communication_protocol.cpp"
-    "../../CAMERA_LINK_PROTOCOL/camera_protocol.cpp"
+    "camera_protocol.cpp"
   INCLUDE_DIRS
     "."
     "config"
-    "../../CAMERA_LINK_PROTOCOL"
   REQUIRES
     esp32-camera
   PRIV_REQUIRES

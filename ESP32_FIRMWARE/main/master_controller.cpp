@@ -161,7 +161,6 @@ void wej_master_tick(WejMasterController* c, uint32_t now) {
         c->cycle_result_reported = false;
         c->destination = WEJ_ROUTE_INVALID;
         c->confidence = 0.0f;
-        c->low_confidence_fallback = false;
         enter(c, WEJ_MASTER_SETTLING_OBJECT, now);
         show(c, "Motion Detected", "Please Wait");
         log_msg(c, "Motion event accepted; trigger locked");
@@ -180,7 +179,8 @@ void wej_master_tick(WejMasterController* c, uint32_t now) {
       if (result.status != WEJ_CLASSIFY_OK) {
         static const char* const errors[] = {
           "Classification failed", "Camera link failed", "Capture failed",
-          "Invalid image", "Inference failed", "Model unavailable", "Bad AI data"
+          "Invalid image", "Inference failed", "Model unavailable", "Bad AI data",
+          "Moisture/decision sensor unavailable", "Decision UNKNOWN; sorting inhibited"
         };
         unsigned ix = (unsigned)result.status;
         const char* message = ix < (sizeof(errors) / sizeof(errors[0])) ? errors[ix] : "Classification failed";
@@ -194,26 +194,24 @@ void wej_master_tick(WejMasterController* c, uint32_t now) {
       }
       c->confidence = result.confidence;
       if (result.confidence < WEJ_CONFIDENCE_THRESHOLD) {
-        c->destination = WEJ_ROUTE_PAPER_OTHER;
-        c->low_confidence_fallback = true;
-        char line[32];
-        std::snprintf(line, sizeof(line), "Confidence %.0f%%", (double)(result.confidence * 100.0f));
-        show(c, "Low Confidence", "Routing: Paper/Other");
-        log_msg(c, line);
-        log_msg(c, "Valid low-confidence AI result; applying Paper/Other fallback");
-      } else {
-        c->destination = wej_destination_for_class(result.model_class);
-        if (c->destination == WEJ_ROUTE_INVALID) {
-          fail_cycle(c, "Unmapped model class", now, false);
-          return;
-        }
-        char line[32];
+        c->destination = WEJ_ROUTE_INVALID;
+        char line[48];
         std::snprintf(line, sizeof(line), "Confidence %.0f%%", (double)(result.confidence * 100.0f));
         log_msg(c, line);
-        char display_line[32];
-        std::snprintf(display_line, sizeof(display_line), "Detected: %s", wej_destination_name(c->destination));
-        show(c, display_line, "Sorting");
+        fail_cycle(c, "Low confidence / UNKNOWN; sorting inhibited", now, false);
+        return;
       }
+      c->destination = wej_destination_for_class(result.model_class);
+      if (c->destination == WEJ_ROUTE_INVALID) {
+        fail_cycle(c, "Unmapped model class", now, false);
+        return;
+      }
+      char line[32];
+      std::snprintf(line, sizeof(line), "Confidence %.0f%%", (double)(result.confidence * 100.0f));
+      log_msg(c, line);
+      char display_line[32];
+      std::snprintf(display_line, sizeof(display_line), "Detected: %s", wej_destination_name(c->destination));
+      show(c, display_line, "Sorting");
       enter(c, WEJ_MASTER_MOVE_PAN, now);
       break;
     }
@@ -307,7 +305,7 @@ void wej_master_tick(WejMasterController* c, uint32_t now) {
       } else {
         show(c, "Sorting Complete", "Standby Soon");
       }
-      log_msg(c, c->low_confidence_fallback ? "Cycle completed via Paper/Other fallback" : "Cycle completed");
+      log_msg(c, "Cycle completed");
       report(c, true);
       begin_rearm(c, now);
       break;

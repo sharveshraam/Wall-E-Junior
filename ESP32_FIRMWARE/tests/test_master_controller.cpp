@@ -84,10 +84,12 @@ static void test_mapping_and_low_confidence() {
   assert(wej_destination_for_class(WEJ_CLASS_DRY)==WEJ_ROUTE_INVALID);
   Fake fake; fake.classification={WEJ_CLASSIFY_OK,WEJ_CLASS_PLASTIC,0.42f};
   WejMasterController c{}; uint32_t now=100; prepare_standby(c,now,fake);
+  const size_t servo_count = fake.servo.size();
   tick_for(c,now,100,true); wait_for_cycle_result(c,now,false);
-  assert(fake.results==1 && fake.last_success);
-  assert(fake.last_destination==WEJ_ROUTE_PAPER_OTHER);
-  assert(fake.ultrasonic_sweeps==1);
+  assert(fake.results==1 && !fake.last_success);
+  assert(fake.last_destination==WEJ_ROUTE_INVALID);
+  assert(fake.servo.size()==servo_count);
+  assert(fake.ultrasonic_sweeps==0);
 }
 static void test_dry_class_is_not_routed_to_paper_other() {
   Fake fake; fake.classification={WEJ_CLASSIFY_OK,WEJ_CLASS_DRY,0.99f};

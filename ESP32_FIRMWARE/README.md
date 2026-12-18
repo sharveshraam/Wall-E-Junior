@@ -10,19 +10,30 @@ This directory contains the state-machine-based Master Brain, a local TFLite Mic
 - The requested mechanical reference angles are now centralized in `config/servo_config.h`. They match the supplied specification; a mechanical simulation was not found in the repository. The simulation's 220°/s is not used as a physical speed guarantee.
 - ESP-IDF is not installed in this environment (`idf.py` unavailable). The project wrapper targets ESP32-S3 but has not been built by ESP-IDF.
 
+With ESP-IDF 5.5.x installed, the intended S3 commands are:
+
+```sh
+cd ESP32_FIRMWARE
+idf.py set-target esp32s3
+idf.py build
+idf.py -p <S3_PORT> flash monitor
+```
+
+These are reference commands only. Do not connect/flash/operate until board pinout, power, sensor electrical levels, and camera UART are verified. Current GPIO configuration intentionally remains `-1`; required startup interlocks therefore prevent operation, and servo actuation remains disabled.
+
 ## Application architecture
 
 - `main/master_controller.*`: startup interlock and explicit state machine. Startup requires every dependency callback; busy states never poll/queue another trigger. Cycle errors are separate from low-confidence results.
 - `main/trigger_controller.*`: debounced motion edge, trigger lock, stable-low plus quiet-time rearm. RCWL-0516 indicates motion only; it is not a removal/presence detector.
-- `main/servo_controller.*`: dual LEDC PWM command implementation for ESP-IDF, behind explicit `WEJ_ENABLE_ACTUATION` / `WEJ_DEBUG_NO_ACTUATION` gates and configured pins. The state machine requires a separate position-confirmation callback after settling; the included MG90S adapter returns unavailable because no position feedback is defined. Consequently real hardware cannot enter standby or report a successful sort until a suitable feedback/confirmation mechanism is provided.
-- `main/ultrasonic_controller.*` and `ultrasonic_driver.*`: median filter, bounded HC-SR04 pulse measurements, and configurable distance-to-fill conversion for four independently wired bins. The master requests the sweep only after homing; failed sensors remain unavailable. Echo inputs require external 5 V-to-3.3 V level shifting where applicable.
+- `main/servo_controller.*`: two-axis (pan/tilt) LEDC PWM command implementation for ESP-IDF, behind explicit `WEJ_ENABLE_ACTUATION` / `WEJ_DEBUG_NO_ACTUATION` gates and configured pins. User-reported hardware has four MG90S servos; only two axes are represented in the current application, with no confirmed linkage/pin mapping. The state machine requires a separate position-confirmation callback after settling; the included MG90S adapter returns unavailable because no position feedback is defined. Actuation remains disabled, and real hardware cannot enter standby or report a successful sort until the mechanism and confirmation path are validated.
+- `main/ultrasonic_controller.*` and `ultrasonic_driver.*`: median filter, bounded HC-SR04 pulse measurements, and configurable distance-to-fill conversion for four logical bin channels. The master requests this sweep only after a completed sort; failed sensors remain unavailable. User-reported hardware has three HC-SR04 units, so the four-channel firmware map is not a verified fit and must be reconciled before use. Echo inputs require external 5 V-to-3.3 V level shifting where applicable.
 - `main/oled_display.*`, `main/main.cpp`, and `config/display_config.h`: optional display hook; when a verified panel backend is selected, the latest status is sent through a one-entry queue to a separate low-priority task with retries. Nominal size is 1.6 inches; photos show GND/VCC/SCL/SDA and ADD_SELECT markings, but controller, resolution, voltage/logic limits and selected address are unknown. The SSD1306 backend is disabled; display failure is not a startup interlock. No physical screen rendering is claimed.
-- `main/camera_protocol.*`, `camera.*`, `ai_classifier.*`, `ai_inference.*`, `image_processing.*`: shared camera wire protocol, S3 receiver, local TFLM inference, and RGB preprocessing. Host TFLM inference is proven; ESP-IDF firmware builds, board runtime, and camera sender interoperability are not.
+- `main/camera_protocol.*`, `camera.*`, `ai_classifier.*`, `ai_inference.*`, `image_processing.*`: shared camera wire protocol, S3 receiver, local TFLM inference, and RGB preprocessing. Host preprocessing and transport tests are available; an actual TFLM host inference check is not counted as passing in this release-readiness run. ESP-IDF firmware builds, board runtime, and camera sender interoperability are unverified.
 - `config/master_config.h`, `gpio_config.h`, `servo_config.h`, `model_config.h`: operational timing, thresholds, pin placeholders, angles, and model contract.
 
 ## Model-class to destination mapping
 
-The four existing output labels/order are preserved: `wet`, `dry`, `metal`, `plastic`. Dataset provenance shows RealWaste Food Organics→`wet` and Cardboard/Paper→`dry` are weak proxies (not ground-truth moisture labels); TrashBusters has no `wet` source class and maps cardboard/paper→`dry`, glass/metal→`metal`, plastic→`plastic`. Therefore `dry` is not treated as synonymous with the physical Paper/Other destination: high-confidence `dry` results currently fail closed as unmapped, with no servo motion. `plastic → Dry/Plastic` and `metal → Metal` are the current routes; `wet → Wet/Organic` follows the source mapping but remains limited by weak RealWaste labels. The existing valid low-confidence fallback policy still routes below-threshold model results to Paper/Other; this is distinct from a `dry` class mapping, and should be revisited before hardware use. Communication, capture, invalid-image, model, inference, or malformed-result failures never route to a bin.
+The four existing output labels/order are preserved: `wet`, `dry`, `metal`, `plastic`. Dataset provenance shows RealWaste Food Organics→`wet` and Cardboard/Paper→`dry` are weak proxies (not ground-truth moisture labels); TrashBusters has no `wet` source class and maps cardboard/paper→`dry`, glass/metal→`metal`, plastic→`plastic`. The decision layer now allows a reliable raindrop reading to override only Wet/Dry; it does not alter Metal or Plastic. These sensors are not wired/calibrated in the checked-in configuration, so Wet/Dry decisions return UNKNOWN when raindrop evidence is unavailable. `dry` remains unmapped to a physical bin; `plastic → Dry/Plastic`, `metal → Metal`, and `wet → Wet/Organic` remain the mapped routes where policy permits. Low-confidence/UNKNOWN, sensor-unavailable moisture decisions, capture/inference errors, and malformed results inhibit actuation. No severe-contamination detector exists; none is claimed.
 
 ## Servo and bin configuration
 
@@ -58,6 +69,11 @@ g++ -std=c++17 -Wall -Wextra -Werror -pedantic \
   ESP32_FIRMWARE/tests/test_ultrasonic_controller.cpp \
   ESP32_FIRMWARE/main/ultrasonic_controller.cpp \
   -o /tmp/test_ultrasonic && /tmp/test_ultrasonic
+
+g++ -std=c++17 -Wall -Wextra -Werror -pedantic \
+  ESP32_FIRMWARE/tests/test_classification_logic.cpp \
+  ESP32_FIRMWARE/main/classification_logic.cpp \
+  -o /tmp/test_classification && /tmp/test_classification
 ```
 
 These tests use fake operations and validate the application logic only. They are not a simulation of the physical mechanism and are not hardware validation.

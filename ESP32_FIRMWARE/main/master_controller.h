@@ -22,7 +22,9 @@ typedef enum {
   WEJ_CLASSIFY_INVALID_IMAGE,
   WEJ_CLASSIFY_INFERENCE_FAILED,
   WEJ_CLASSIFY_MODEL_UNAVAILABLE,
-  WEJ_CLASSIFY_MALFORMED_RESULT
+  WEJ_CLASSIFY_MALFORMED_RESULT,
+  WEJ_CLASSIFY_SENSOR_UNAVAILABLE,
+  WEJ_CLASSIFY_DECISION_UNKNOWN
 } WejClassificationStatus;
 
 typedef enum {
@@ -85,7 +87,6 @@ typedef struct {
   float confidence;
   uint32_t state_entered_ms;
   bool initialized;
-  bool low_confidence_fallback;
   bool servo_recovery_needed;
   bool cycle_result_reported;
   WejFillReading fill[4];

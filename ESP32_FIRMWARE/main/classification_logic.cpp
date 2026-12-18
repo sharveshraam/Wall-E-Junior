@@ -1,5 +1,7 @@
 #include "classification_logic.h"
 
+#include <cmath>
+
 static bool is_valid_class(WejClass c) {
   return c == WEJ_CLASS_WET || c == WEJ_CLASS_DRY || c == WEJ_CLASS_METAL || c == WEJ_CLASS_PLASTIC;
 }
@@ -9,16 +11,14 @@ WejDecisionPolicy wej_default_decision_policy(void) {
   p.confidence_threshold = WEJ_CONFIDENCE_THRESHOLD;
   p.high_confidence_threshold = 0.85f;
 
-  // SAFE DEFAULTS: disagreement => UNKNOWN (no silent override).
+  // Approved policy: reliable raindrop data overrides only Wet/Dry moisture
+  // decisions. It has no effect on Metal or Plastic.
+  p.raindrop_overrides_moisture_class = true;
   p.allow_camera_wet_when_sensor_dry = false;
   p.allow_camera_dry_when_sensor_wet = false;
 
   // SAFE DEFAULT: sensor unreliable => UNKNOWN.
   p.allow_ai_only_when_raindrop_unreliable = false;
-
-  // SAFE DEFAULT: if raindrop says WET but AI says metal/plastic, do not guess.
-  // (Project policy for wet-metal / wet-plastic is not finalized.)
-  p.allow_non_wet_class_when_sensor_wet = false;
 
   // Inductive sensor (supplementary metal evidence). Conservative defaults.
   p.allow_camera_metal_when_inductive_no_metal = false;
@@ -105,175 +105,81 @@ WejDecision wej_decide(const WejInputs* in, const WejDecisionPolicy* policy) {
     return make_decision(WEJ_CLASS_UNKNOWN, WEJ_DECISION_UNKNOWN_INVALID_INPUT,
                          "Null input/policy.", false, false);
   }
-
-  if (!is_valid_class(in->predicted_class)) {
+  if (!is_valid_class(in->predicted_class) || !std::isfinite(in->confidence) ||
+      in->confidence < 0.0f || in->confidence > 1.0f) {
     return make_decision(WEJ_CLASS_UNKNOWN, WEJ_DECISION_UNKNOWN_INVALID_INPUT,
-                         "Invalid predicted class.", false, false);
+                         "Invalid predicted class/confidence.", false, false);
   }
-
+  const bool any_sensor_fault = raindrop_has_fault(in) ||
+      (policy->inductive_sensor_enabled && inductive_has_fault(in));
   if (in->confidence < policy->confidence_threshold) {
     return make_decision(WEJ_CLASS_UNKNOWN, WEJ_DECISION_UNKNOWN_LOW_CONFIDENCE,
                          "AI confidence below threshold; no actuation.", false,
-                         raindrop_has_fault(in) || inductive_has_fault(in));
+                         any_sensor_fault);
   }
 
-  const bool any_sensor_fault = raindrop_has_fault(in) || (policy->inductive_sensor_enabled && inductive_has_fault(in));
+  const bool moisture_class = in->predicted_class == WEJ_CLASS_WET ||
+                              in->predicted_class == WEJ_CLASS_DRY;
   const bool rain_ok = raindrop_is_ok(in);
   const bool ind_ok = inductive_is_ok(in);
 
-  // --- Raindrop reliability gate ---
-  if (!rain_ok) {
-    if (policy->allow_ai_only_when_raindrop_unreliable &&
-        in->confidence >= policy->high_confidence_threshold) {
-      // allowed to continue to inductive checks below
-    } else {
-      return make_decision(WEJ_CLASS_UNKNOWN, WEJ_DECISION_UNKNOWN_SENSOR_UNRELIABLE,
-                           "Raindrop sensor unreliable/unknown/fault; conservative policy returns UNKNOWN.",
-                           false, any_sensor_fault);
-    }
-  }
-
-  // --- Inductive reliability gate (only when enabled) ---
-  if (policy->inductive_sensor_enabled && !ind_ok) {
-    if (policy->allow_ai_only_when_inductive_unreliable &&
-        in->confidence >= policy->high_confidence_threshold) {
-      // allowed to continue
-    } else {
-      return make_decision(WEJ_CLASS_UNKNOWN, WEJ_DECISION_UNKNOWN_SENSOR_UNRELIABLE,
-                           "Inductive sensor unreliable/unknown/fault; conservative policy returns UNKNOWN.",
-                           false, any_sensor_fault);
-    }
-  }
-
-  // --- Wet/Dry camera predictions: raindrop is supporting evidence ---
-  if (in->predicted_class == WEJ_CLASS_WET) {
-    if (rain_ok && in->sensor_state == WEJ_SENSOR_WET) {
-      // agreement on wetness; also check inductive is not contradicting as metal
-      if (policy->inductive_sensor_enabled && ind_ok &&
-          in->inductive_state == WEJ_INDUCTIVE_METAL_DETECTED &&
-          !policy->allow_camera_non_metal_when_inductive_detects_metal) {
-        return make_decision(WEJ_CLASS_UNKNOWN, WEJ_DECISION_UNKNOWN_SENSOR_DISAGREEMENT,
-                             "Camera=WET, raindrop=WET, but inductive detects metal; disagreement -> UNKNOWN.",
+  // The moisture instrument is relevant only to Wet/Dry. In particular, a wet
+  // raindrop plate must never downgrade Metal or Plastic to UNKNOWN.
+  WejClass decision_class = in->predicted_class;
+  if (moisture_class) {
+    if (!rain_ok) {
+      if (!(policy->allow_ai_only_when_raindrop_unreliable &&
+            in->confidence >= policy->high_confidence_threshold)) {
+        return make_decision(WEJ_CLASS_UNKNOWN, WEJ_DECISION_UNKNOWN_SENSOR_UNRELIABLE,
+                             "Raindrop unavailable/unreliable for a moisture decision.",
                              false, any_sensor_fault);
       }
-      return make_decision(WEJ_CLASS_WET, WEJ_DECISION_OK,
-                           "Camera=WET and raindrop=WET (agreement).", true, any_sensor_fault);
-    }
-    if (rain_ok && in->sensor_state == WEJ_SENSOR_DRY) {
-      if (policy->allow_camera_wet_when_sensor_dry) {
-        // camera allowed through; still respect inductive disagreement policy
-        if (policy->inductive_sensor_enabled && ind_ok &&
-            in->inductive_state == WEJ_INDUCTIVE_METAL_DETECTED &&
-            !policy->allow_camera_non_metal_when_inductive_detects_metal) {
+    } else {
+      const WejClass sensor_class = in->sensor_state == WEJ_SENSOR_WET
+                                        ? WEJ_CLASS_WET : WEJ_CLASS_DRY;
+      if (policy->raindrop_overrides_moisture_class) {
+        decision_class = sensor_class;
+      } else if (sensor_class != in->predicted_class) {
+        const bool permitted =
+            (in->predicted_class == WEJ_CLASS_WET && policy->allow_camera_wet_when_sensor_dry) ||
+            (in->predicted_class == WEJ_CLASS_DRY && policy->allow_camera_dry_when_sensor_wet);
+        if (!permitted) {
           return make_decision(WEJ_CLASS_UNKNOWN, WEJ_DECISION_UNKNOWN_SENSOR_DISAGREEMENT,
-                               "Camera=WET allowed despite dry sensor, but inductive detects metal; UNKNOWN.",
+                               "Camera and raindrop disagree; policy denies camera override.",
                                false, any_sensor_fault);
         }
-        return make_decision(WEJ_CLASS_WET, WEJ_DECISION_OK,
-                             "Camera=WET but raindrop=DRY; camera allowed by policy.", true, any_sensor_fault);
       }
-      return make_decision(WEJ_CLASS_UNKNOWN, WEJ_DECISION_UNKNOWN_SENSOR_DISAGREEMENT,
-                           "Camera=WET but raindrop=DRY; disagreement -> UNKNOWN by policy.",
-                           false, any_sensor_fault);
     }
-    // raindrop not ok but was allowed through by ai-only policy above
-    if (policy->inductive_sensor_enabled && ind_ok &&
-        in->inductive_state == WEJ_INDUCTIVE_METAL_DETECTED &&
-        !policy->allow_camera_non_metal_when_inductive_detects_metal) {
-      return make_decision(WEJ_CLASS_UNKNOWN, WEJ_DECISION_UNKNOWN_SENSOR_DISAGREEMENT,
-                           "Camera=WET (raindrop unreliable, AI-only allowed) but inductive detects metal; UNKNOWN.",
-                           false, any_sensor_fault);
-    }
-    return make_decision(WEJ_CLASS_WET, WEJ_DECISION_OK,
-                         "Camera=WET; raindrop unreliable but AI-only allowed by policy.", true, any_sensor_fault);
   }
 
-  if (in->predicted_class == WEJ_CLASS_DRY) {
-    if (rain_ok && in->sensor_state == WEJ_SENSOR_DRY) {
-      if (policy->inductive_sensor_enabled && ind_ok &&
-          in->inductive_state == WEJ_INDUCTIVE_METAL_DETECTED &&
-          !policy->allow_camera_non_metal_when_inductive_detects_metal) {
-        return make_decision(WEJ_CLASS_UNKNOWN, WEJ_DECISION_UNKNOWN_SENSOR_DISAGREEMENT,
-                             "Camera=DRY, raindrop=DRY, but inductive detects metal; disagreement -> UNKNOWN.",
-                             false, any_sensor_fault);
-      }
-      return make_decision(WEJ_CLASS_DRY, WEJ_DECISION_OK,
-                           "Camera=DRY and raindrop=DRY (agreement).", true, any_sensor_fault);
-    }
-    if (rain_ok && in->sensor_state == WEJ_SENSOR_WET) {
-      if (policy->allow_camera_dry_when_sensor_wet) {
-        if (policy->inductive_sensor_enabled && ind_ok &&
-            in->inductive_state == WEJ_INDUCTIVE_METAL_DETECTED &&
-            !policy->allow_camera_non_metal_when_inductive_detects_metal) {
-          return make_decision(WEJ_CLASS_UNKNOWN, WEJ_DECISION_UNKNOWN_SENSOR_DISAGREEMENT,
-                               "Camera=DRY allowed despite wet sensor, but inductive detects metal; UNKNOWN.",
-                               false, any_sensor_fault);
-        }
-        return make_decision(WEJ_CLASS_DRY, WEJ_DECISION_OK,
-                             "Camera=DRY but raindrop=WET; camera allowed by policy.", true, any_sensor_fault);
-      }
+  // Inductive metal sensing is optional and only gates material decisions when
+  // explicitly enabled. Its unavailable/default state never fabricates a reading.
+  const bool inductive_relevant = policy->inductive_sensor_enabled &&
+      (decision_class == WEJ_CLASS_METAL || decision_class == WEJ_CLASS_PLASTIC ||
+       in->predicted_class == WEJ_CLASS_METAL || in->predicted_class == WEJ_CLASS_PLASTIC);
+  if (inductive_relevant && !ind_ok &&
+      !(policy->allow_ai_only_when_inductive_unreliable &&
+        in->confidence >= policy->high_confidence_threshold)) {
+    return make_decision(WEJ_CLASS_UNKNOWN, WEJ_DECISION_UNKNOWN_SENSOR_UNRELIABLE,
+                         "Inductive sensor unavailable for an enabled material check.",
+                         false, any_sensor_fault);
+  }
+  if (inductive_relevant && ind_ok) {
+    if ((decision_class == WEJ_CLASS_METAL &&
+         in->inductive_state == WEJ_INDUCTIVE_NO_METAL &&
+         !policy->allow_camera_metal_when_inductive_no_metal) ||
+        (decision_class != WEJ_CLASS_METAL &&
+         in->inductive_state == WEJ_INDUCTIVE_METAL_DETECTED &&
+         !policy->allow_camera_non_metal_when_inductive_detects_metal)) {
       return make_decision(WEJ_CLASS_UNKNOWN, WEJ_DECISION_UNKNOWN_SENSOR_DISAGREEMENT,
-                           "Camera=DRY but raindrop=WET; disagreement -> UNKNOWN by policy.",
+                           "Camera/model and enabled inductive metal evidence disagree.",
                            false, any_sensor_fault);
     }
-    // raindrop not ok but allowed through
-    if (policy->inductive_sensor_enabled && ind_ok &&
-        in->inductive_state == WEJ_INDUCTIVE_METAL_DETECTED &&
-        !policy->allow_camera_non_metal_when_inductive_detects_metal) {
-      return make_decision(WEJ_CLASS_UNKNOWN, WEJ_DECISION_UNKNOWN_SENSOR_DISAGREEMENT,
-                           "Camera=DRY (raindrop unreliable, AI-only allowed) but inductive detects metal; UNKNOWN.",
-                           false, any_sensor_fault);
-    }
-    return make_decision(WEJ_CLASS_DRY, WEJ_DECISION_OK,
-                         "Camera=DRY; raindrop unreliable but AI-only allowed by policy.", true, any_sensor_fault);
   }
 
-  // --- Camera predicts METAL ---
-  if (in->predicted_class == WEJ_CLASS_METAL) {
-    // Inductive evidence check (supplementary metal evidence)
-    if (policy->inductive_sensor_enabled && ind_ok) {
-      if (in->inductive_state == WEJ_INDUCTIVE_NO_METAL &&
-          !policy->allow_camera_metal_when_inductive_no_metal) {
-        return make_decision(WEJ_CLASS_UNKNOWN, WEJ_DECISION_UNKNOWN_SENSOR_DISAGREEMENT,
-                             "Camera=METAL but inductive sensor detects NO metal; disagreement -> UNKNOWN.",
-                             false, any_sensor_fault);
-      }
-      // inductive agrees (metal detected) -> continue
-    }
-
-    // Raindrop wetness check (conservative: wet-metal policy not finalized)
-    if (rain_ok && in->sensor_state == WEJ_SENSOR_WET && !policy->allow_non_wet_class_when_sensor_wet) {
-      return make_decision(WEJ_CLASS_UNKNOWN, WEJ_DECISION_UNKNOWN_SENSOR_DISAGREEMENT,
-                           "Camera=METAL but raindrop=WET; conservative policy returns UNKNOWN (wet-metal rule not finalized).",
-                           false, any_sensor_fault);
-    }
-
-    return make_decision(WEJ_CLASS_METAL, WEJ_DECISION_OK,
-                         "Camera=METAL; sensors consistent or allowed by policy.", true, any_sensor_fault);
-  }
-
-  // --- Camera predicts PLASTIC ---
-  if (in->predicted_class == WEJ_CLASS_PLASTIC) {
-    // Inductive should not detect metal for plastic
-    if (policy->inductive_sensor_enabled && ind_ok) {
-      if (in->inductive_state == WEJ_INDUCTIVE_METAL_DETECTED &&
-          !policy->allow_camera_non_metal_when_inductive_detects_metal) {
-        return make_decision(WEJ_CLASS_UNKNOWN, WEJ_DECISION_UNKNOWN_SENSOR_DISAGREEMENT,
-                             "Camera=PLASTIC but inductive sensor detects METAL; disagreement -> UNKNOWN.",
-                             false, any_sensor_fault);
-      }
-    }
-
-    if (rain_ok && in->sensor_state == WEJ_SENSOR_WET && !policy->allow_non_wet_class_when_sensor_wet) {
-      return make_decision(WEJ_CLASS_UNKNOWN, WEJ_DECISION_UNKNOWN_SENSOR_DISAGREEMENT,
-                           "Camera=PLASTIC but raindrop=WET; conservative policy returns UNKNOWN (wet-plastic rule not finalized).",
-                           false, any_sensor_fault);
-    }
-
-    return make_decision(WEJ_CLASS_PLASTIC, WEJ_DECISION_OK,
-                         "Camera=PLASTIC; sensors consistent or allowed by policy.", true, any_sensor_fault);
-  }
-
-  return make_decision(WEJ_CLASS_UNKNOWN, WEJ_DECISION_UNKNOWN_INVALID_INPUT,
-                       "Unhandled decision state; defaulting to UNKNOWN.", false, any_sensor_fault);
+  const bool overrode = decision_class != in->predicted_class;
+  return make_decision(decision_class, WEJ_DECISION_OK,
+                       overrode ? "Reliable raindrop state overrode Wet/Dry model class."
+                                : "Decision accepted; moisture does not affect Metal/Plastic.",
+                       true, any_sensor_fault);
 }

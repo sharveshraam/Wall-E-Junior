@@ -45,8 +45,7 @@ static void test_agreement_dry() {
   assert(d.status == WEJ_DECISION_OK);
 }
 
-static void test_disagreement_camera_dry_sensor_wet_defaults_to_unknown() {
-  // Explicit case from requirements.
+static void test_raindrop_overrides_camera_dry_with_wet() {
   WejInputs in = make_inputs();
   in.predicted_class = WEJ_CLASS_DRY;
   in.confidence = 0.90f;
@@ -54,12 +53,12 @@ static void test_disagreement_camera_dry_sensor_wet_defaults_to_unknown() {
   in.sensor_reliable = true;
   WejDecisionPolicy p = wej_default_decision_policy();
   WejDecision d = wej_decide(&in, &p);
-  assert(d.route_class == WEJ_CLASS_UNKNOWN);
-  assert(d.status == WEJ_DECISION_UNKNOWN_SENSOR_DISAGREEMENT);
-  assert(d.safe_to_actuate == false);
+  assert(d.route_class == WEJ_CLASS_WET);
+  assert(d.status == WEJ_DECISION_OK);
+  assert(d.safe_to_actuate == true);
 }
 
-static void test_disagreement_camera_wet_sensor_dry_defaults_to_unknown() {
+static void test_raindrop_overrides_camera_wet_with_dry() {
   WejInputs in = make_inputs();
   in.predicted_class = WEJ_CLASS_WET;
   in.confidence = 0.90f;
@@ -67,17 +66,18 @@ static void test_disagreement_camera_wet_sensor_dry_defaults_to_unknown() {
   in.sensor_reliable = true;
   WejDecisionPolicy p = wej_default_decision_policy();
   WejDecision d = wej_decide(&in, &p);
-  assert(d.route_class == WEJ_CLASS_UNKNOWN);
-  assert(d.status == WEJ_DECISION_UNKNOWN_SENSOR_DISAGREEMENT);
+  assert(d.route_class == WEJ_CLASS_DRY);
+  assert(d.status == WEJ_DECISION_OK);
 }
 
-static void test_disagreement_can_be_allowed_by_policy() {
+static void test_camera_override_can_be_selected_instead() {
   // Policy is configurable (not hardcoded) — but default is safe.
   WejInputs in = make_inputs();
   in.predicted_class = WEJ_CLASS_DRY;
   in.confidence = 0.90f;
   in.sensor_state = WEJ_SENSOR_WET;
   WejDecisionPolicy p = wej_default_decision_policy();
+  p.raindrop_overrides_moisture_class = false;
   p.allow_camera_dry_when_sensor_wet = true;
   WejDecision d = wej_decide(&in, &p);
   assert(d.route_class == WEJ_CLASS_DRY);
@@ -95,7 +95,7 @@ static void test_low_confidence_is_unknown() {
   assert(d.safe_to_actuate == false);
 }
 
-static void test_sensor_fault_defaults_to_unknown() {
+static void test_moisture_fault_does_not_override_metal() {
   WejInputs in = make_inputs();
   in.predicted_class = WEJ_CLASS_METAL;
   in.confidence = 0.99f;
@@ -103,8 +103,9 @@ static void test_sensor_fault_defaults_to_unknown() {
   in.sensor_reliable = false;
   WejDecisionPolicy p = wej_default_decision_policy();
   WejDecision d = wej_decide(&in, &p);
-  assert(d.route_class == WEJ_CLASS_UNKNOWN);
-  assert(d.status == WEJ_DECISION_UNKNOWN_SENSOR_UNRELIABLE);
+  assert(d.route_class == WEJ_CLASS_METAL);
+  assert(d.status == WEJ_DECISION_OK);
+  assert(d.safe_to_actuate);
   assert(d.sensor_fault == true);
 }
 
@@ -133,25 +134,12 @@ static void test_metal_with_dry_sensor_routes_to_metal() {
   assert(d.status == WEJ_DECISION_OK);
 }
 
-static void test_plastic_with_wet_sensor_defaults_to_unknown() {
-  // Conservative default because policy not confirmed.
+static void test_plastic_ignores_wet_sensor() {
   WejInputs in = make_inputs();
   in.predicted_class = WEJ_CLASS_PLASTIC;
   in.confidence = 0.92f;
   in.sensor_state = WEJ_SENSOR_WET;
   WejDecisionPolicy p = wej_default_decision_policy();
-  WejDecision d = wej_decide(&in, &p);
-  assert(d.route_class == WEJ_CLASS_UNKNOWN);
-  assert(d.status == WEJ_DECISION_UNKNOWN_SENSOR_DISAGREEMENT);
-}
-
-static void test_plastic_with_wet_sensor_allowed_by_policy() {
-  WejInputs in = make_inputs();
-  in.predicted_class = WEJ_CLASS_PLASTIC;
-  in.confidence = 0.92f;
-  in.sensor_state = WEJ_SENSOR_WET;
-  WejDecisionPolicy p = wej_default_decision_policy();
-  p.allow_non_wet_class_when_sensor_wet = true;
   WejDecision d = wej_decide(&in, &p);
   assert(d.route_class == WEJ_CLASS_PLASTIC);
   assert(d.status == WEJ_DECISION_OK);
@@ -218,9 +206,10 @@ static void test_inductive_disagreement_allowed_by_policy() {
 
 static void test_inductive_fault_defaults_to_unknown_when_enabled() {
   WejInputs in = make_inputs();
-  in.predicted_class = WEJ_CLASS_DRY;
+  in.predicted_class = WEJ_CLASS_METAL;
   in.confidence = 0.95f;
-  in.sensor_state = WEJ_SENSOR_DRY;
+  in.sensor_state = WEJ_SENSOR_UNKNOWN;
+  in.sensor_reliable = false;
   in.inductive_state = WEJ_INDUCTIVE_FAULT;
   in.inductive_reliable = false;
   WejDecisionPolicy p = wej_default_decision_policy();
@@ -245,8 +234,7 @@ static void test_inductive_fault_ignored_when_disabled() {
   assert(d.status == WEJ_DECISION_OK);
 }
 
-static void test_metal_with_wet_sensor_and_inductive_metal_still_unknown_by_default() {
-  // wet-metal policy not finalized -> conservative UNKNOWN even if inductive confirms metal
+static void test_metal_with_wet_sensor_and_inductive_metal_stays_metal() {
   WejInputs in = make_inputs();
   in.predicted_class = WEJ_CLASS_METAL;
   in.confidence = 0.95f;
@@ -257,22 +245,21 @@ static void test_metal_with_wet_sensor_and_inductive_metal_still_unknown_by_defa
   WejDecisionPolicy p = wej_default_decision_policy();
   p.inductive_sensor_enabled = true;
   WejDecision d = wej_decide(&in, &p);
-  assert(d.route_class == WEJ_CLASS_UNKNOWN);
-  assert(d.status == WEJ_DECISION_UNKNOWN_SENSOR_DISAGREEMENT);
+  assert(d.route_class == WEJ_CLASS_METAL);
+  assert(d.status == WEJ_DECISION_OK);
 }
 
 int main() {
   test_agreement_wet();
   test_agreement_dry();
-  test_disagreement_camera_dry_sensor_wet_defaults_to_unknown();
-  test_disagreement_camera_wet_sensor_dry_defaults_to_unknown();
-  test_disagreement_can_be_allowed_by_policy();
+  test_raindrop_overrides_camera_dry_with_wet();
+  test_raindrop_overrides_camera_wet_with_dry();
+  test_camera_override_can_be_selected_instead();
   test_low_confidence_is_unknown();
-  test_sensor_fault_defaults_to_unknown();
+  test_moisture_fault_does_not_override_metal();
   test_sensor_unreliable_can_allow_ai_only_by_policy();
   test_metal_with_dry_sensor_routes_to_metal();
-  test_plastic_with_wet_sensor_defaults_to_unknown();
-  test_plastic_with_wet_sensor_allowed_by_policy();
+  test_plastic_ignores_wet_sensor();
 
   test_inductive_agrees_with_metal();
   test_camera_metal_but_inductive_no_metal_defaults_unknown();
@@ -280,8 +267,8 @@ int main() {
   test_inductive_disagreement_allowed_by_policy();
   test_inductive_fault_defaults_to_unknown_when_enabled();
   test_inductive_fault_ignored_when_disabled();
-  test_metal_with_wet_sensor_and_inductive_metal_still_unknown_by_default();
+  test_metal_with_wet_sensor_and_inductive_metal_stays_metal();
 
-  std::printf("ALL CLASSIFICATION LOGIC TESTS PASSED (%d cases)\n", 18);
+  std::printf("ALL CLASSIFICATION LOGIC TESTS PASSED (%d cases)\n", 17);
   return 0;
 }

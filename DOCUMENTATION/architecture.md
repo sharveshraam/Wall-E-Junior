@@ -4,7 +4,7 @@
 
 The ESP32-S3 firmware has a C++/ESP-IDF project scaffold, Master Brain state machine, embedded INT8 TFLite Micro inference, RGB image preprocessing, S3-side UART camera receiver, OLED UI hook with the panel-specific backend disabled pending module identification, and four HC-SR04-style ultrasonic interfaces. The source branch containing the model was read and its files were selectively copied; that source branch was not modified.
 
-Host verification in the assigned branch: C-array bytes equal the 307,200-byte `.tflite`; preprocessing parity passed within 2 LSB; a real TFLM v1.4.4 host build initialized the model and ran both the known INT8 input and the full RGB888→preprocess→classifier→TFLM path. Host tensor-arena usage was 105,504 / 786,432 bytes. Protocol, classification, image-processing, Master Brain, and ultrasonic filter host tests pass. This is **not** an ESP-IDF build or physical-board validation.
+Host verification: preprocessing parity passes within 2 LSB; the camera protocol and simulated frame transfer tests pass; classification policy, image-processing, Master Brain, ultrasonic-filter, and OLED safe-default tests pass. This run did not build or execute TFLM itself, and did not compare embedded C-array bytes against the `.tflite`; those checks remain pending. No ESP-IDF target build or physical-board validation is claimed.
 
 The exact ESP32-S3-N16R8 carrier pinout is unknown and all GPIO values remain `-1`. The ESP32-CAM sender project exists, but is not ESP-IDF-built or hardware-verified. The user-provided OLED is nominally 1.6 inches and its header is marked GND/VCC/SCL/SDA; controller, resolution, voltage, selected address, and GPIO wiring are unverified. The legacy SSD1306 command path is disabled and OLED failure is optional. Servo position feedback is unavailable; PWM acceptance is not proof of mechanical movement. Required core hardware remains fail-closed at startup.
 
@@ -16,7 +16,7 @@ The exact ESP32-S3-N16R8 carrier pinout is unknown and all GPIO values remain `-
 2. **Standby** — poll a debounced RCWL-0516 active edge.
 3. **Object settle** — lock out triggers and wait the configured settling interval.
 4. **Capture/classify** — camera capture, image validation/preprocessing, and local inference; transport, capture, invalid-image, model, inference, and malformed-result failures remain distinct and never become low-confidence predictions.
-5. **Route** — known mapped classes route by policy; `dry` is deliberately unmapped to a physical destination pending confirmation. The current valid low-confidence fallback still routes to Paper/Other; it is separate from any direct `dry` class mapping and should be reviewed before hardware use.
+5. **Route** — only known mapped classes above the confidence threshold route; `dry` is deliberately unmapped to a physical destination pending confirmation. Low-confidence/UNKNOWN output inhibits sorting and never defaults to Paper/Other.
 6. **Actuate** — pan first, then tilt, with configured settling and feedback confirmation; return tilt then pan to rest. The present feedback adapter returns false, so physical sorting cannot be declared successful.
 7. **Post-sort ultrasonic sweep** — only after both rest positions are confirmed; individual unavailable sensors remain unavailable.
 8. **Re-arm** — quiet interval plus stable-low trigger input; busy arrivals are ignored, never queued.
@@ -32,7 +32,7 @@ Dataset provenance reviewed in `AI_TRAINING/dataset/DATASET_MAPPING.md`:
 - TrashBusters maps cardboard/paper→`dry`, glass/metal→`metal`, and plastic→`plastic`; it supplies no `wet` examples.
 - Waste Segregation was excluded because the wet/dry photo licensing condition was not met.
 
-A model output called `dry` is not itself the Paper/Other destination. High-confidence `dry` is currently rejected as unmapped and does not actuate. The existing `plastic → Dry/Plastic`, `metal → Metal`, and `wet → Wet/Organic` routes follow the current application policy, with the above source-label caveat for `wet`. Valid low-confidence results still follow the existing Paper/Other fallback policy; inference and communication failures never use that fallback.
+A model output called `dry` is not itself the Paper/Other destination. High-confidence `dry` is currently rejected as unmapped and does not actuate. The existing `plastic → Dry/Plastic`, `metal → Metal`, and `wet → Wet/Organic` routes follow the current application policy, with the above source-label caveat for `wet`. The approved policy now lets a *reliable* raindrop reading override only Wet/Dry; Metal (including the existing dataset's glass-to-metal grouping) and Plastic ignore moisture. Wet/Dry is UNKNOWN if raindrop evidence is unavailable because the checked-in driver is still a hardware/calibration stub. Low-confidence/UNKNOWN results fail closed without actuation; inference and communication failures likewise never route to a bin. No severe-contamination detector is implemented.
 
 ## Mechanism configuration
 
@@ -54,7 +54,7 @@ Delays in `config/master_config.h` are configurable settling values, not calibra
 
 ## Camera transport
 
-The S3-side UART1 receiver uses `camera_protocol.*`: `AA 55` framing, version/type/sequence, header check, CRC-16/CCITT-FALSE, bounded RGB565/RGB888 frame metadata/chunks, per-chunk ACK/NACK, and timeouts. It rejects mismatched sequences, malformed metadata, inconsistent dimensions/formats, bad chunk order/length, and incomplete frames. The camera must provide raw RGB data (RGB565 or RGB888) no larger than 524×524 within the frame limit. The corresponding ESP32-CAM sender and end-to-end link test are missing; camera capture is therefore not operationally verified. Inference remains local to the S3.
+The S3-side UART1 receiver uses `camera_protocol.*`: `AA 55` framing, version/type/sequence, header check, CRC-16/CCITT-FALSE, bounded RGB565/RGB888 frame metadata/chunks, per-chunk ACK/NACK, and timeouts. It rejects mismatched sequences, malformed metadata, inconsistent dimensions/formats, bad chunk order/length, and incomplete frames. The camera must provide raw RGB data (RGB565 or RGB888) no larger than 524×524 within the frame limit. A corresponding ESP32-CAM sender is now present and a host simulated transfer passes, but neither endpoint has been ESP-IDF-built and no UART/camera hardware test has run; camera capture is therefore not operationally verified. Inference remains local to the S3.
 
 ## Build and tests
 

@@ -8,7 +8,7 @@ Wall-E Junior is an autonomous waste-sorting robot project. This repository cont
 - ✅ End-to-end smoke test executed in sandbox on **synthetic data** (train → eval → predict → float TFLite → INT8 TFLite → C array). *Synthetic results are not real accuracy.*
 - ✅ INT8 TFLite export verified (int8 in/out, quantized model inspected)
 - ✅ Existing ESP32 decision logic, camera packet framing, preprocessing, and conditional TFLite Micro wrapper retained
-- ✅ Master Brain state machine, trigger lockout/re-arm, servo sequence contract, low-confidence fallback, and post-sort-only ultrasonic logic added + host-tested
+- ✅ Master Brain state machine, trigger lockout/re-arm, servo sequence contract, low-confidence fail-closed behavior, and post-sort-only ultrasonic logic added + host-tested
 - ⚠️ ESP-IDF project not built here (`idf.py`/`IDF_PATH` unavailable); the 1.6-inch OLED panel backend is deliberately disabled until its controller/electrical details are verified
 - ⚠️ GPIOs and wiring are unverified; firmware fails closed and does not run demo inference or claim physical sorting
 

@@ -11,7 +11,7 @@ This is an independent ESP-IDF application for a separate ESP32-CAM board. It ca
 
 ## Toolchain / build
 
-The project targets classic ESP32 and pins the managed `espressif/esp32-camera` component to `2.0.0`; `idf_component.yml` requests ESP-IDF `>=5.3,<5.4`. This is a declared target, **not a build-verified compatibility result**. The current environment did not have `idf.py` installed.
+The project declares ESP-IDF `>=5.5,<5.6` and pins the managed `espressif/esp32-camera` component to `2.2.0`. The S3 firmware pins ESP-IDF to the same 5.5.x range and TFLM to `1.4.4`; inspected manifests indicate these component versions declare IDF >=5.1, but the pair has not been verified by target build in this environment. `idf.py` is unavailable here.
 
 With a matching ESP-IDF installation:
 

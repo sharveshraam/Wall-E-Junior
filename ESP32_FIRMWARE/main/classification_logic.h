@@ -82,13 +82,16 @@ typedef struct {
   bool sensor_fault;         // true if any sensor reported fault
 } WejDecision;
 
-// Configurable policy. Defaults are CONSERVATIVE (prefer UNKNOWN on conflict).
+// Configurable policy. Defaults enforce the approved raindrop moisture override
+// and fail closed when required moisture evidence is unavailable.
 typedef struct {
   float confidence_threshold;            // below => UNKNOWN
   float high_confidence_threshold;       // used when sensor is unreliable
 
-  // Raindrop disagreement policies (camera vs raindrop) for wet/dry predictions.
-  // false => return UNKNOWN on disagreement (safe default)
+  // When true, a reliable raindrop reading overrides only the model's Wet/Dry
+  // moisture class. Metal and Plastic never consult moisture state.
+  bool raindrop_overrides_moisture_class;
+  // Used only when the override above is disabled: camera/raindrop disagreement.
   bool allow_camera_wet_when_sensor_dry;
   bool allow_camera_dry_when_sensor_wet;
 
@@ -96,11 +99,6 @@ typedef struct {
   // true  => allow AI-only decision if confidence >= high_confidence_threshold
   // false => UNKNOWN (safest)
   bool allow_ai_only_when_raindrop_unreliable;
-
-  // For metal/plastic predictions, sensor wetness does not define the class.
-  // If raindrop indicates WET while AI predicts metal/plastic, this flag
-  // controls whether to route to AI class anyway or return UNKNOWN.
-  bool allow_non_wet_class_when_sensor_wet;
 
   // Inductive sensor policies (supplementary metal evidence).
   // false => UNKNOWN on disagreement (safe default)

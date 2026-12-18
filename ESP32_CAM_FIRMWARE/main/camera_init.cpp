@@ -59,8 +59,8 @@ bool wej_cam_camera_init(void) {
   config.pin_pwdn = WEJ_CAM_PIN_PWDN;
   config.pin_reset = WEJ_CAM_PIN_RESET;
   config.pin_xclk = WEJ_CAM_PIN_XCLK;
-  config.pin_sscb_sda = WEJ_CAM_PIN_SCCB_SDA;
-  config.pin_sscb_scl = WEJ_CAM_PIN_SCCB_SCL;
+  config.pin_sccb_sda = WEJ_CAM_PIN_SCCB_SDA;
+  config.pin_sccb_scl = WEJ_CAM_PIN_SCCB_SCL;
   config.pin_d0 = WEJ_CAM_PIN_D0;
   config.pin_d1 = WEJ_CAM_PIN_D1;
   config.pin_d2 = WEJ_CAM_PIN_D2;

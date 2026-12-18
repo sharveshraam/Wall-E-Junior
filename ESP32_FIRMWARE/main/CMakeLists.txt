@@ -14,6 +14,8 @@ idf_component_register(
     "ai_inference.cpp"
     "prediction_handler.cpp"
     "classification_logic.cpp"
+    "raindrop_sensor.cpp"
+    "inductive_sensor.cpp"
     "../model/model_data.cc"
   INCLUDE_DIRS
     "."
