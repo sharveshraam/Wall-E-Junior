@@ -3,6 +3,6 @@
 #include <stdbool.h>
 #include "ultrasonic_controller.h"
 bool wej_ultrasonic_init(void);
-bool wej_ultrasonic_read_all(WejFillReading readings[4]);
+bool wej_ultrasonic_read_all(WejFillReading readings[WEJ_PARTITION_SENSOR_COUNT]);
 void wej_ultrasonic_deinit(void);
 #endif

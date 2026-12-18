@@ -11,7 +11,11 @@ void log_msg(WejMasterController* c, const char* text) {
   if (c && c->ops.log) c->ops.log(text);
 }
 void show(WejMasterController* c, const char* a, const char* b) {
-  if (c && c->ops.display) c->ops.display(a, b);
+  if (!c || !c->ops.display) return;
+  // The full notification owns the screen for the complete latched event;
+  // unrelated status updates cannot overwrite it until empty is confirmed.
+  if (c->rover_full_partition_mask != 0) c->ops.display("Full", "");
+  else c->ops.display(a, b);
 }
 void enter(WejMasterController* c, WejMasterState s, uint32_t now) {
   c->state = s;
@@ -60,26 +64,51 @@ uint8_t tilt_angle(WejDestination d) {
   }
 }
 bool fill_has_unavailable(const WejMasterController* c) {
-  for (unsigned i = 0; i < 4; ++i) if (!c->fill[i].available) return true;
+  for (unsigned i = 0; i < WEJ_PARTITION_SENSOR_COUNT; ++i)
+    if (!c->fill[i].available) return true;
   return false;
 }
 bool fill_has_warning(const WejMasterController* c) {
-  for (unsigned i = 0; i < 4; ++i)
-    if (c->fill[i].available && c->fill[i].status == WEJ_FILL_NEAR_FULL) return true;
-  return false;
-}
-bool fill_has_confirmed_full(const WejMasterController* c) {
-  // The existing ultrasonic evaluator clamps to 100% at/beyond the calibrated
-  // full-distance. Do not treat the 80% near-full warning as a rover request.
-  for (unsigned i = 0; i < 4; ++i) {
-    if (c->fill[i].available && c->fill[i].fill_percent >= 100U &&
-        c->fill[i].status == WEJ_FILL_NEAR_FULL) return true;
+  for (unsigned i = 0; i < WEJ_PARTITION_SENSOR_COUNT; ++i) {
+    if (c->fill[i].available &&
+        (c->fill[i].status == WEJ_FILL_NEAR_FULL ||
+         c->fill[i].status == WEJ_FILL_PARTITION_FULL)) return true;
   }
   return false;
 }
-bool fill_all_available(const WejMasterController* c) {
-  for (unsigned i = 0; i < 4; ++i) if (!c->fill[i].available) return false;
-  return true;
+uint8_t fill_confirmed_full_mask(const WejMasterController* c) {
+  uint8_t mask = 0;
+  for (unsigned i = 0; i < WEJ_PARTITION_SENSOR_COUNT; ++i) {
+    if (c->fill[i].available && c->fill[i].status == WEJ_FILL_PARTITION_FULL)
+      mask |= (uint8_t)(1U << i);
+  }
+  return mask;
+}
+void update_partition_full_latch(WejMasterController* c) {
+  // A latched partition is re-armed only after the sensor evaluator sees three
+  // consecutive valid samples within +/-1 cm of the 23 cm empty reference.
+  uint8_t remaining = c->rover_full_partition_mask;
+  for (unsigned i = 0; i < WEJ_PARTITION_SENSOR_COUNT; ++i) {
+    const uint8_t bit = (uint8_t)(1U << i);
+    if ((remaining & bit) && c->fill[i].available && c->fill[i].empty_confirmed)
+      remaining &= (uint8_t)~bit;
+  }
+  c->rover_full_partition_mask = remaining;
+
+  const uint8_t detected = fill_confirmed_full_mask(c);
+  const bool new_full_event = remaining == 0 && detected != 0;
+  c->rover_full_partition_mask |= detected;
+  if (new_full_event) {
+    // Queue the exact OLED message and start the GPIO pulse from the same event.
+    // Both operations are nonblocking in the ESP32-S3 integration.
+    show(c, "Full", "");
+    // One movement request for the OR-event. Additional full partitions are
+    // added to the latch but do not issue duplicate pulses before they clear.
+    if (c->ops.request_rover_movement())
+      log_msg(c, "PARTITION_FULL confirmed; rover movement request pulse sent");
+    else
+      log_msg(c, "PARTITION_FULL confirmed; request suppressed or GPIO pulse failed");
+  }
 }
 } // namespace
 
@@ -295,35 +324,25 @@ void wej_master_tick(WejMasterController* c, uint32_t now) {
       break;
 
     case WEJ_MASTER_POST_SORT_SENSORS: {
-      for (unsigned i = 0; i < 4; ++i) {
+      for (unsigned i = 0; i < WEJ_PARTITION_SENSOR_COUNT; ++i) {
         c->fill[i].available = false;
         c->fill[i].status = WEJ_FILL_UNAVAILABLE;
+        c->fill[i].empty_confirmed = false;
       }
       // Always make a post-sort attempt; failures affect fill status only, not
       // the already-completed sorting result.
       if (!c->ops.read_all_fill_levels(c->fill)) {
-        for (unsigned i = 0; i < 4; ++i) {
+        for (unsigned i = 0; i < WEJ_PARTITION_SENSOR_COUNT; ++i) {
           c->fill[i].available = false;
           c->fill[i].status = WEJ_FILL_UNAVAILABLE;
+          c->fill[i].empty_confirmed = false;
         }
-        log_msg(c, "Ultrasonic sweep failed; all bin levels unavailable");
+        log_msg(c, "Ultrasonic sweep failed; partition levels unavailable");
       }
-      for (unsigned i = 0; i < 4; ++i) {
-        if (!c->fill[i].available) log_msg(c, "A compartment ultrasonic reading is unavailable");
+      for (unsigned i = 0; i < WEJ_PARTITION_SENSOR_COUNT; ++i) {
+        if (!c->fill[i].available) log_msg(c, "A partition ultrasonic reading is unavailable");
       }
-      const bool confirmed_full = fill_has_confirmed_full(c);
-      if (confirmed_full && !c->rover_full_latched) {
-        // Latch at the observed full edge even if the safe build gate suppresses
-        // the electrical pulse. A still-full bin must not spam rover requests.
-        c->rover_full_latched = true;
-        if (c->ops.request_rover_movement())
-          log_msg(c, "Confirmed full bin; rover movement request pulse sent");
-        else
-          log_msg(c, "Confirmed full bin; rover request suppressed or GPIO pulse failed");
-      } else if (!confirmed_full && fill_all_available(c)) {
-        // Clear only when a complete fresh sweep proves every bin is below full.
-        c->rover_full_latched = false;
-      }
+      update_partition_full_latch(c);
       if (fill_has_warning(c)) {
         show(c, "Sorting Complete", "Bin Near Full");
         log_msg(c, "At least one compartment is near configured capacity");

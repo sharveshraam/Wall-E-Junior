@@ -73,7 +73,7 @@ typedef struct {
   bool (*servo_confirm_position)(WejServoAxis axis, uint8_t angle_deg);
   // Called only after both servos returned to rest. Each failed sensor must be
   // represented as WEJ_FILL_UNAVAILABLE; false means the sweep itself failed.
-  bool (*read_all_fill_levels)(WejFillReading readings[4]);
+  bool (*read_all_fill_levels)(WejFillReading readings[WEJ_PARTITION_SENSOR_COUNT]);
   void (*display)(const char* line1, const char* line2);
   void (*log)(const char* message);
   void (*cycle_result)(bool success, WejDestination destination, float confidence);
@@ -89,10 +89,10 @@ typedef struct {
   float confidence;
   uint32_t state_entered_ms;
   bool initialized;
-  bool rover_full_latched;
+  uint8_t rover_full_partition_mask;
   bool servo_recovery_needed;
   bool cycle_result_reported;
-  WejFillReading fill[4];
+  WejFillReading fill[WEJ_PARTITION_SENSOR_COUNT];
 } WejMasterController;
 
 void wej_master_start(WejMasterController* controller, const WejMasterOps* ops, uint32_t now_ms);

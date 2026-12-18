@@ -1,5 +1,6 @@
 #include <cassert>
 #include <cstdio>
+#include <cstring>
 #include <vector>
 #include "../main/master_controller.h"
 #include "../config/servo_config.h"
@@ -10,10 +11,14 @@ struct Fake {
   bool fail_next_servo = false;
   bool confirm_positions = true;
   bool bins_ok = true;
-  bool any_bin_full = false;
+  uint8_t full_sensor_mask = 0;
+  uint8_t empty_sensor_mask = 0;
   bool bins_near_full = false;
   bool request_ok = true;
   int movement_requests = 0;
+  char display_line1[32] = {};
+  char display_line2[32] = {};
+  std::vector<int> full_event_order;
   int captures = 0;
   int ultrasonic_sweeps = 0;
   int results = 0;
@@ -33,23 +38,31 @@ static bool servo(WejServoAxis axis, uint8_t angle) {
   return true;
 }
 static bool confirm_servo(WejServoAxis, uint8_t) { return f->confirm_positions; }
-static bool read_bins(WejFillReading out[4]) {
+static bool read_bins(WejFillReading out[WEJ_PARTITION_SENSOR_COUNT]) {
   ++f->ultrasonic_sweeps;
-  for (int i=0;i<4;++i) {
-    if (!f->bins_ok) out[i] = {false, 0, 0, WEJ_FILL_UNAVAILABLE};
-    else if (f->any_bin_full && i == 0) out[i] = {true, 10, 100, WEJ_FILL_NEAR_FULL};
-    else if (f->bins_near_full && i == 0) out[i] = {true, 15, 85, WEJ_FILL_NEAR_FULL};
-    else out[i] = {true, 30, 30, WEJ_FILL_OK};
+  for (unsigned i=0;i<WEJ_PARTITION_SENSOR_COUNT;++i) {
+    if (!f->bins_ok) out[i] = {false, 0, 0, WEJ_FILL_UNAVAILABLE, false};
+    else if (f->full_sensor_mask & (1U << i))
+      out[i] = {true, 1, 100, WEJ_FILL_PARTITION_FULL, false};
+    else if (f->empty_sensor_mask & (1U << i)) out[i] = {true, 23, 0, WEJ_FILL_OK, true};
+    else if (f->bins_near_full && i == 0)
+      out[i] = {true, 5, 82, WEJ_FILL_NEAR_FULL, false};
+    else out[i] = {true, 8, 68, WEJ_FILL_OK, false};
   }
   return f->bins_ok;
 }
-static void display(const char*, const char*) {}
+static void display(const char* line1, const char* line2) {
+  std::snprintf(f->display_line1, sizeof(f->display_line1), "%s", line1 ? line1 : "");
+  std::snprintf(f->display_line2, sizeof(f->display_line2), "%s", line2 ? line2 : "");
+  if (std::strcmp(f->display_line1, "Full") == 0) f->full_event_order.push_back(1);
+}
 static void log_line(const char*) {}
 static void cycle_result(bool ok, WejDestination dest, float) {
   ++f->results; f->last_success = ok; f->last_destination = dest;
 }
 static bool request_rover_movement() {
   ++f->movement_requests;
+  f->full_event_order.push_back(2);
   return f->request_ok;
 }
 static WejMasterOps operations() {
@@ -152,7 +165,7 @@ static void test_ultrasonic_failure_does_not_undo_sort() {
   tick_for(c,now,100,true); wait_for_cycle_result(c,now,false);
   assert(fake.ultrasonic_sweeps==1);
   assert(fake.results==1 && fake.last_success);
-  for (unsigned i=0;i<4;++i) assert(!c.fill[i].available);
+  for (unsigned i=0;i<WEJ_PARTITION_SENSOR_COUNT;++i) assert(!c.fill[i].available);
 }
 static void test_ai_failure_never_moves_or_reads_bins() {
   Fake fake; fake.classification.status=WEJ_CLASSIFY_INFERENCE_FAILED;
@@ -191,30 +204,53 @@ static void test_invalid_ai_payload_is_failure() {
   tick_for(c,now,100,true); wait_for_cycle_result(c,now,false);
   assert(fake.results==1 && !fake.last_success && fake.ultrasonic_sweeps==0);
 }
-static void test_rover_request_only_on_confirmed_full_and_latched_until_clear() {
-  Fake fake; fake.any_bin_full=true;
+static void test_one_partition_full_requests_once_and_rearms_only_when_empty() {
+  Fake fake; fake.full_sensor_mask=(1U << 1);
   WejMasterController c{}; uint32_t now=0; prepare_standby(c,now,fake);
 
   trigger_and_wait_for_count(c,now,1);
   assert(fake.movement_requests==1);
-  assert(fake.ultrasonic_sweeps==1);
+  assert(c.rover_full_partition_mask==(1U << 1));
+  assert(std::strcmp(fake.display_line1, "Full")==0 && fake.display_line2[0]=='\0');
+  assert(fake.full_event_order.size()>=2 && fake.full_event_order[0]==1 &&
+         fake.full_event_order[1]==2); // display enqueue and movement request share event
 
-  // A later completed sort sees the same full state; do not pulse again.
+  // Leaving <=1 cm is not enough. The latched partition is still not confirmed
+  // empty at the configured 23 cm reference, so another sort cannot re-request.
+  fake.full_sensor_mask=0;
   finish_cycle_and_rearm(c,now);
   trigger_and_wait_for_count(c,now,2);
   assert(fake.movement_requests==1);
+  assert(c.rover_full_partition_mask==(1U << 1));
 
-  // A complete sweep with all bins below full clears the latch.
-  fake.any_bin_full=false;
+  // The sensor evaluator confirms three valid 22-24 cm readings before the
+  // latch clears; the ordinary post-sort status then replaces the Full screen.
+  fake.empty_sensor_mask=(1U << 1);
   finish_cycle_and_rearm(c,now);
   trigger_and_wait_for_count(c,now,3);
+  assert(c.rover_full_partition_mask==0);
   assert(fake.movement_requests==1);
+  assert(std::strcmp(fake.display_line1, "Sorting Complete")==0);
 
-  // A newly confirmed full condition is a new event.
-  fake.any_bin_full=true;
+  fake.empty_sensor_mask=0;
+  fake.full_sensor_mask=(1U << 1);
   finish_cycle_and_rearm(c,now);
   trigger_and_wait_for_count(c,now,4);
   assert(fake.movement_requests==2);
+}
+static void test_multiple_partition_full_is_or_and_single_event() {
+  Fake fake; fake.full_sensor_mask=(1U << 0) | (1U << 2);
+  WejMasterController c{}; uint32_t now=0; prepare_standby(c,now,fake);
+  trigger_and_wait_for_count(c,now,1);
+  assert(fake.movement_requests==1);
+  assert(c.rover_full_partition_mask==((1U << 0) | (1U << 2)));
+}
+static void test_invalid_partition_channels_do_not_request_rover() {
+  Fake fake; fake.bins_ok=false; fake.full_sensor_mask=(1U << 0);
+  WejMasterController c{}; uint32_t now=0; prepare_standby(c,now,fake);
+  trigger_and_wait_for_count(c,now,1);
+  assert(fake.movement_requests==0);
+  for (unsigned i=0;i<WEJ_PARTITION_SENSOR_COUNT;++i) assert(!c.fill[i].available);
 }
 static void test_near_full_warning_does_not_request_rover() {
   Fake fake; fake.bins_near_full=true;
@@ -233,7 +269,9 @@ int main() {
   test_servo_failure_stops_sequence_and_recovers_best_effort();
   test_busy_trigger_not_queued();
   test_invalid_ai_payload_is_failure();
-  test_rover_request_only_on_confirmed_full_and_latched_until_clear();
+  test_one_partition_full_requests_once_and_rearms_only_when_empty();
+  test_multiple_partition_full_is_or_and_single_event();
+  test_invalid_partition_channels_do_not_request_rover();
   test_near_full_warning_does_not_request_rover();
   std::puts("ALL MASTER CONTROLLER TESTS PASSED");
 }

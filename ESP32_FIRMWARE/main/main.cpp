@@ -35,14 +35,21 @@ static bool pins_configured() {
   const int pins[] = {
     WEJ_GPIO_SERVO_PAN, WEJ_GPIO_SERVO_TILT, WEJ_GPIO_RCWL_INPUT,
     WEJ_GPIO_CAMERA_UART_TX, WEJ_GPIO_CAMERA_UART_RX,
-    WEJ_GPIO_BIN_WET_TRIG, WEJ_GPIO_BIN_WET_ECHO,
-    WEJ_GPIO_BIN_DRY_TRIG, WEJ_GPIO_BIN_DRY_ECHO,
-    WEJ_GPIO_BIN_METAL_TRIG, WEJ_GPIO_BIN_METAL_ECHO,
-    WEJ_GPIO_BIN_PAPER_TRIG, WEJ_GPIO_BIN_PAPER_ECHO,
+    WEJ_GPIO_PARTITION_1_TRIG, WEJ_GPIO_PARTITION_1_ECHO,
+    WEJ_GPIO_PARTITION_2_TRIG, WEJ_GPIO_PARTITION_2_ECHO,
+    WEJ_GPIO_PARTITION_3_TRIG, WEJ_GPIO_PARTITION_3_ECHO,
     WEJ_GPIO_ROVER_MOVE_REQUEST
   };
+  const int required[] = {
+    WEJ_GPIO_SERVO_PAN, WEJ_GPIO_SERVO_TILT, WEJ_GPIO_RCWL_INPUT,
+    WEJ_GPIO_CAMERA_UART_TX, WEJ_GPIO_CAMERA_UART_RX,
+    WEJ_GPIO_ROVER_MOVE_REQUEST
+  };
+  for (unsigned i = 0; i < sizeof(required) / sizeof(required[0]); ++i)
+    if (required[i] < 0) return false;
   for (unsigned i = 0; i < sizeof(pins) / sizeof(pins[0]); ++i) {
-    if (pins[i] < 0) return false;
+    if (pins[i] < -1) return false;
+    if (pins[i] == -1) continue; // optional partition channels may be unwired
     for (unsigned j = i + 1; j < sizeof(pins) / sizeof(pins[0]); ++j)
       if (pins[i] == pins[j]) return false;
   }
@@ -119,7 +126,7 @@ static bool init_hardware() {
               moisture_ready ? "ready" : "NOT CONNECTED/NOT CALIBRATED",
               inductive_ready ? "ready" : "NOT CONNECTED/NOT CALIBRATED");
   if (!wej_ultrasonic_init()) {
-    std::printf("[startup] four-bin ultrasonic init failed; standby prohibited\n");
+    std::printf("[startup] no usable partition ultrasonic sensors; standby prohibited\n");
     return false;
   }
   if (!wej_servo_init()) {
@@ -193,7 +200,7 @@ static bool confirm_servo_position(WejServoAxis axis, uint8_t degrees) {
   return wej_servo_confirm_position(axis == WEJ_SERVO_PAN ? WEJ_SERVO_AXIS_PAN : WEJ_SERVO_AXIS_TILT,
                                     degrees);
 }
-static bool read_fill_levels(WejFillReading readings[4]) {
+static bool read_fill_levels(WejFillReading readings[WEJ_PARTITION_SENSOR_COUNT]) {
   return wej_ultrasonic_read_all(readings);
 }
 #if WEJ_DISPLAY_DRIVER_CONFIGURED && WEJ_DISPLAY_BACKEND_SSD1306

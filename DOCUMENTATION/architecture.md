@@ -2,7 +2,7 @@
 
 ## Scope and verification boundary
 
-The ESP32-S3 firmware has a C++/ESP-IDF project scaffold, Master Brain state machine, embedded INT8 TFLite Micro inference, RGB image preprocessing, S3-side UART camera receiver, OLED UI hook with the panel-specific backend disabled pending module identification, and four HC-SR04-style ultrasonic interfaces. The source branch containing the model was read and its files were selectively copied; that source branch was not modified.
+The ESP32-S3 firmware has a C++/ESP-IDF project scaffold, Master Brain state machine, embedded INT8 TFLite Micro inference, RGB image preprocessing, S3-side UART camera receiver, OLED UI hook with the panel-specific backend disabled pending module identification, and three HC-SR04-style partition ultrasonic interfaces. The source branch containing the model was read and its files were selectively copied; that source branch was not modified.
 
 Host verification: preprocessing parity passes within 2 LSB; the camera protocol and simulated frame transfer tests pass; classification policy, image-processing, Master Brain, ultrasonic-filter, and OLED safe-default tests pass. This run did not build or execute TFLM itself, and did not compare embedded C-array bytes against the `.tflite`; those checks remain pending. No ESP-IDF target build or physical-board validation is claimed.
 
