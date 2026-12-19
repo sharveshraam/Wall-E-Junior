@@ -8,7 +8,7 @@
 // and Arduino UNO responsible for motor control. GPIO assignments are recorded
 // in gpio_config.h. Verify the exact S3 carrier's exposed nets before wiring.
 // Still requires physical/electrical validation: carrier/module revision,
-// crossed UART wiring and CAM-side UART pins, power rails/grounds, servo loads,
+// Wi-Fi association/transfer, power rails/grounds, servo loads,
 // HC-SR04 ECHO level shifting, OLED electrical/controller details, and UNO input
 // compatibility for the existing movement-request interface.
 // ---------------------------------------------------------------------------
@@ -18,22 +18,18 @@
 
 #define WEJ_SERIAL_BAUD 115200
 
-// Run safe peripheral initialization without entering the AI-only diagnostic
-// loop or the normal controller. This mode never starts motion, servos, camera
-// capture, or HC-SR04 measurements.
+// Safe camera/classifier monitor: RCWL may request a frame and S3-side inference,
+// but the normal controller/servos/rover are not started and HC-SR04 stays locked.
 #define WEJ_AI_DIAGNOSTIC_MODE 0
 #define WEJ_SAFE_PERIPHERAL_INIT_MODE 1
 
-// The confirmed CAM UART endpoint uses GPIO1/GPIO3, which are also UART0
-// console/programming pins while the CAM sdkconfig keeps the default console.
-// Keep the S3 UART disabled until the CAM UART0 conflict is explicitly resolved.
-#define WEJ_CAM_UART0_CONSOLE_CONFLICT 0
-
+// Camera transport is a direct S3 SoftAP to ESP32-CAM station TCP link;
+// UART0 remains dedicated to local diagnostics/programming on each board.
 // Debug mode: when 1, actuators are NEVER moved. Commands are printed only.
-#define WEJ_DEBUG_NO_ACTUATION 0
+#define WEJ_DEBUG_NO_ACTUATION 1
 
 // Set to 1 only after board + servo wiring + power are confirmed.
-#define WEJ_ENABLE_ACTUATION 1
+#define WEJ_ENABLE_ACTUATION 0
 
 // Placeholder — confirm for your board. -1 means "not configured".
 #define WEJ_STATUS_LED_PIN -1

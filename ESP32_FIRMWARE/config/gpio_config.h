@@ -9,10 +9,7 @@
 #define WEJ_GPIO_OLED_SDA        8
 #define WEJ_GPIO_OLED_SCL        9
 
-// S3-side UART1 direction is from the S3 perspective:
-// CAM TX -> S3 RX (GPIO17), and S3 TX (GPIO18) -> CAM RX.
-#define WEJ_GPIO_CAMERA_UART_RX 17
-#define WEJ_GPIO_CAMERA_UART_TX 18
+// Camera frames use Wi-Fi/TCP and consume no S3 GPIO pins.
 
 #define WEJ_GPIO_PARTITION_1_TRIG 10
 #define WEJ_GPIO_PARTITION_1_ECHO 11

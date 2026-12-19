@@ -10,6 +10,7 @@ idf_component_register(
     "oled_display.cpp"
     "servo_controller.cpp"
     "camera.cpp"
+    "wifi_transport.cpp"
     "camera_protocol.cpp"
     "image_processing.cpp"
     "ai_inference.cpp"
@@ -28,6 +29,11 @@ idf_component_register(
     esp_timer
     heap
     esp_rom
+    esp_wifi
+    esp_event
+    esp_netif
+    lwip
+    nvs_flash
     esp-tflite-micro
 )
 target_compile_features(${COMPONENT_LIB} PUBLIC cxx_std_17)

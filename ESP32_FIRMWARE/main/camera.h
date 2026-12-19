@@ -8,7 +8,7 @@
 typedef enum {
   WEJ_CAMERA_ERROR_NONE = 0,
   WEJ_CAMERA_ERROR_NOT_INITIALIZED,
-  WEJ_CAMERA_ERROR_UART,
+  WEJ_CAMERA_ERROR_TRANSPORT,
   WEJ_CAMERA_ERROR_TIMEOUT,
   WEJ_CAMERA_ERROR_REMOTE,
   WEJ_CAMERA_ERROR_PROTOCOL,
@@ -26,7 +26,6 @@ typedef struct {
 
 bool wej_camera_init(void);
 bool wej_camera_capture(WejFrame* frame);
-bool wej_camera_ping(void);
 void wej_camera_release(WejFrame* frame);
 void wej_camera_deinit(void);
 WejCameraError wej_camera_last_error(void);

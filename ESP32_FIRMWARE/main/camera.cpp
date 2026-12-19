@@ -1,16 +1,14 @@
 #include "camera.h"
 
 #include <cstdlib>
-#include <cstdio>
 #include <cstring>
-#include "../config/board_config.h"
-#include "../config/gpio_config.h"
 #include "../config/master_config.h"
 #include "camera_protocol.h"
+#include "wifi_transport.h"
+#include "../../CAMERA_LINK_PROTOCOL/wifi_config.h"
 #include "image_processing.h"
 
 #if defined(ESP_PLATFORM)
-#include "driver/uart.h"
 #include "esp_err.h"
 #include "esp_heap_caps.h"
 #include "esp_timer.h"
@@ -24,16 +22,13 @@ WejCameraError g_last_error = WEJ_CAMERA_ERROR_NOT_INITIALIZED;
 #if defined(ESP_PLATFORM)
 uint16_t g_sequence = 0;
 WejProtoParser g_parser;
-constexpr uart_port_t kCameraUart = UART_NUM_1;
-constexpr size_t kUartRxBufferBytes = 8192;
 
 bool write_packet(uint8_t type, uint16_t seq, const uint8_t* payload, uint16_t len) {
   uint8_t packet[WEJ_PROTO_MAX_FRAME_SIZE];
   const size_t packet_len = wej_proto_encode(packet, sizeof(packet), type, seq, 0, payload, len);
   if (packet_len == 0) return false;
-  const int sent = uart_write_bytes(kCameraUart, packet, packet_len);
-  if (sent != (int)packet_len) return false;
-  return uart_wait_tx_done(kCameraUart, pdMS_TO_TICKS(1000)) == ESP_OK;
+  const int sent = wej_wifi_transport_write(packet, packet_len, WEJ_WIFI_SOCKET_TIMEOUT_MS);
+  return sent == (int)packet_len;
 }
 
 bool send_index_packet(uint8_t type, uint16_t seq, uint16_t index) {
@@ -46,24 +41,19 @@ bool read_packet(uint32_t timeout_ms, WejProtoHeader* header,
                  uint8_t payload[WEJ_PROTO_MAX_PAYLOAD], uint16_t* payload_len) {
   if (!header || !payload || !payload_len) return false;
   const int64_t deadline = esp_timer_get_time() + (int64_t)timeout_ms * 1000;
-  unsigned received = 0, invalid = 0;
   while (esp_timer_get_time() < deadline) {
     uint8_t byte = 0;
     const int64_t left_us = deadline - esp_timer_get_time();
     uint32_t wait_ms = (uint32_t)((left_us + 999) / 1000);
     if (wait_ms > 10U) wait_ms = 10U;
-    TickType_t wait_ticks = pdMS_TO_TICKS(wait_ms);
-    if (wait_ms && wait_ticks == 0) wait_ticks = 1;
-    const int got = uart_read_bytes(kCameraUart, &byte, 1, wait_ticks);
+    const int got = wej_wifi_transport_read(&byte, 1, wait_ms);
     if (got != 1) continue;
-    ++received;
     if (!wej_proto_parser_push(&g_parser, byte)) continue;
 
     const uint8_t* decoded = nullptr;
     uint16_t decoded_len = 0;
     if (!wej_proto_decode(g_parser.buf, g_parser.len, header, &decoded, &decoded_len) ||
         decoded_len > WEJ_PROTO_MAX_PAYLOAD) {
-      ++invalid;
       wej_proto_parser_init(&g_parser);
       continue;
     }
@@ -72,7 +62,6 @@ bool read_packet(uint32_t timeout_ms, WejProtoHeader* header,
     wej_proto_parser_init(&g_parser);
     return true;
   }
-  std::printf("[camera-uart] receive timeout: bytes=%u invalid_frames=%u\n", received, invalid);
   return false;
 }
 
@@ -97,37 +86,8 @@ bool wej_camera_init(void) {
   g_initialized = false;
   g_last_error = WEJ_CAMERA_ERROR_NOT_INITIALIZED;
 #if defined(ESP_PLATFORM)
-#if WEJ_CAM_UART0_CONSOLE_CONFLICT
-  // GPIO1/GPIO3 at the CAM endpoint are still assigned to UART0 console and
-  // programming. Never install the S3-facing UART1 link until that is resolved.
-  g_last_error = WEJ_CAMERA_ERROR_UART;
-  return false;
-#endif
-  if (WEJ_GPIO_CAMERA_UART_TX < 0 || WEJ_GPIO_CAMERA_UART_RX < 0 ||
-      WEJ_GPIO_CAMERA_UART_TX == WEJ_GPIO_CAMERA_UART_RX) {
-    g_last_error = WEJ_CAMERA_ERROR_UART;
-    return false;
-  }
-  uart_config_t cfg = {};
-  cfg.baud_rate = WEJ_CAMERA_UART_BAUD;
-  cfg.data_bits = UART_DATA_8_BITS;
-  cfg.parity = UART_PARITY_DISABLE;
-  cfg.stop_bits = UART_STOP_BITS_1;
-  cfg.flow_ctrl = UART_HW_FLOWCTRL_DISABLE;
-  cfg.rx_flow_ctrl_thresh = 0;
-  cfg.source_clk = UART_SCLK_DEFAULT;
-  if (uart_param_config(kCameraUart, &cfg) != ESP_OK) {
-    g_last_error = WEJ_CAMERA_ERROR_UART;
-    return false;
-  }
-  esp_err_t install = uart_driver_install(kCameraUart, kUartRxBufferBytes, 0, 0, nullptr, 0);
-  if (install != ESP_OK && install != ESP_ERR_INVALID_STATE) {
-    g_last_error = WEJ_CAMERA_ERROR_UART;
-    return false;
-  }
-  if (uart_set_pin(kCameraUart, WEJ_GPIO_CAMERA_UART_TX, WEJ_GPIO_CAMERA_UART_RX,
-                   UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE) != ESP_OK) {
-    g_last_error = WEJ_CAMERA_ERROR_UART;
+if (!wej_wifi_transport_init()) {
+    g_last_error = WEJ_CAMERA_ERROR_TRANSPORT;
     return false;
   }
   wej_proto_parser_init(&g_parser);
@@ -152,10 +112,9 @@ bool wej_camera_capture(WejFrame* frame) {
   uint16_t seq = ++g_sequence;
   if (seq == 0) seq = ++g_sequence;
 
-  (void)uart_flush_input(kCameraUart);
   wej_proto_parser_init(&g_parser);
   if (!write_packet(WEJ_MSG_CAPTURE_REQ, seq, nullptr, 0)) {
-    g_last_error = WEJ_CAMERA_ERROR_UART;
+    g_last_error = WEJ_CAMERA_ERROR_TRANSPORT;
     return false;
   }
 
@@ -168,16 +127,6 @@ bool wej_camera_capture(WejFrame* frame) {
     return false;
   }
   if (header.type == WEJ_MSG_ERROR) {
-    if (payload_len >= 2) {
-      std::printf("[camera] CAM error code=%u", (unsigned)wej_decode_u16_le(payload));
-      if (payload_len >= 8) {
-        const uint32_t err = (uint32_t)payload[4] | ((uint32_t)payload[5] << 8) |
-                             ((uint32_t)payload[6] << 16) | ((uint32_t)payload[7] << 24);
-        std::printf(" driver_status=%u esp_error=0x%lx",
-                    (unsigned)wej_decode_u16_le(payload + 2), (unsigned long)err);
-      }
-      std::printf("\n");
-    }
     g_last_error = WEJ_CAMERA_ERROR_REMOTE;
     return false;
   }
@@ -255,7 +204,7 @@ bool wej_camera_capture(WejFrame* frame) {
             std::memcmp(image + prev_offset, chunk_data, prev_len) == 0) {
           uint8_t ack[2]; wej_encode_u16_le(ack, chunk_index);
           if (!write_packet(WEJ_MSG_FRAME_ACK, seq, ack, sizeof(ack))) {
-            std::free(image); g_last_error = WEJ_CAMERA_ERROR_UART; return false;
+            std::free(image); g_last_error = WEJ_CAMERA_ERROR_TRANSPORT; return false;
           }
           continue;
         }
@@ -277,7 +226,7 @@ bool wej_camera_capture(WejFrame* frame) {
       offset += chunk_len;
       uint8_t ack[2]; wej_encode_u16_le(ack, expected_index);
       if (!write_packet(WEJ_MSG_FRAME_ACK, seq, ack, sizeof(ack))) {
-        std::free(image); g_last_error = WEJ_CAMERA_ERROR_UART; return false;
+        std::free(image); g_last_error = WEJ_CAMERA_ERROR_TRANSPORT; return false;
       }
       ++expected_index;
       accepted = true;
@@ -319,7 +268,7 @@ bool wej_camera_capture(WejFrame* frame) {
     uint8_t done_ack[WEJ_FRAME_DONE_ACK_PAYLOAD_SIZE];
     wej_encode_u16_le(done_ack, frame_crc);
     if (!write_packet(WEJ_MSG_FRAME_DONE_ACK, seq, done_ack, sizeof(done_ack))) {
-      std::free(image); g_last_error = WEJ_CAMERA_ERROR_UART; return false;
+      std::free(image); g_last_error = WEJ_CAMERA_ERROR_TRANSPORT; return false;
     }
     // The sender may retransmit FRAME_DONE if the ACK was lost; ACK it again.
     for (unsigned finalize_try = 0; finalize_try < WEJ_CAMERA_CHUNK_RETRY_LIMIT; ++finalize_try) {
@@ -367,7 +316,7 @@ void wej_camera_release(WejFrame* frame) {
 
 void wej_camera_deinit(void) {
 #if defined(ESP_PLATFORM)
-  if (g_initialized) (void)uart_driver_delete(kCameraUart);
+  if (g_initialized) wej_wifi_transport_deinit();
 #endif
   g_initialized = false;
   g_last_error = WEJ_CAMERA_ERROR_NOT_INITIALIZED;
@@ -378,7 +327,7 @@ const char* wej_camera_error_name(WejCameraError e) {
   switch (e) {
     case WEJ_CAMERA_ERROR_NONE: return "none";
     case WEJ_CAMERA_ERROR_NOT_INITIALIZED: return "not_initialized";
-    case WEJ_CAMERA_ERROR_UART: return "uart";
+    case WEJ_CAMERA_ERROR_TRANSPORT: return "wifi_tcp";
     case WEJ_CAMERA_ERROR_TIMEOUT: return "timeout";
     case WEJ_CAMERA_ERROR_REMOTE: return "remote_capture";
     case WEJ_CAMERA_ERROR_PROTOCOL: return "protocol";
@@ -386,26 +335,4 @@ const char* wej_camera_error_name(WejCameraError e) {
     case WEJ_CAMERA_ERROR_NO_MEMORY: return "out_of_memory";
     default: return "unknown";
   }
-}
-
-bool wej_camera_ping(void) {
-#if defined(ESP_PLATFORM)
-  if (!g_initialized) return false;
-  const uint16_t seq = ++g_sequence;
-  (void)uart_flush_input(kCameraUart);
-  wej_proto_parser_init(&g_parser);
-  if (!write_packet(WEJ_MSG_PING, seq, nullptr, 0)) {
-    std::printf("[camera-ping] TX failed\n");
-    return false;
-  }
-  WejProtoHeader reply{};
-  uint8_t payload[WEJ_PROTO_MAX_PAYLOAD];
-  uint16_t len = 0;
-  const bool ok = read_packet(2000, &reply, payload, &len) &&
-                  reply.type == WEJ_MSG_PONG && reply.seq == seq && len == 0;
-  std::printf("[camera-ping] %s\n", ok ? "PONG received" : "no valid PONG");
-  return ok;
-#else
-  return false;
-#endif
 }

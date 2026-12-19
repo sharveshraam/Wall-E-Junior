@@ -4,7 +4,7 @@
 #include <stdbool.h>
 
 typedef enum {
-  WEJ_DIAG_CAMERA_UART = 0,
+  WEJ_DIAG_CAMERA_LINK = 0,
   WEJ_DIAG_RCWL,
   WEJ_DIAG_SERVO_PAN,
   WEJ_DIAG_SERVO_TILT,

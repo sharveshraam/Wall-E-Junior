@@ -4,6 +4,9 @@
 # app, so PSRAM is enabled and the arena is allocated with heap_caps_malloc
 # (MALLOC_CAP_SPIRAM) at runtime, falling back to internal RAM if absent.
 
+# Wi-Fi SoftAP/TCP camera receiver.
+CONFIG_ESP_WIFI_ENABLED=y
+
 # PSRAM (board variant: confirm quad vs octal for the exact breakout)
 CONFIG_SPIRAM=y
 CONFIG_SPIRAM_USE_MALLOC=y

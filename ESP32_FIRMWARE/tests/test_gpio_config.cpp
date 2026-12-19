@@ -14,8 +14,6 @@ static_assert(WEJ_GPIO_PARTITION_1_TRIG == 10 && WEJ_GPIO_PARTITION_1_ECHO == 11
               WEJ_GPIO_PARTITION_3_TRIG == 14 && WEJ_GPIO_PARTITION_3_ECHO == 15 &&
               WEJ_GPIO_PARTITION_4_TRIG == 16 && WEJ_GPIO_PARTITION_4_ECHO == 21,
               "confirmed four HC-SR04 channel mapping");
-static_assert(WEJ_GPIO_CAMERA_UART_RX == 17 && WEJ_GPIO_CAMERA_UART_TX == 18,
-              "confirmed S3-side crossed UART mapping");
 static_assert(WEJ_GPIO_ROVER_MOVE_REQUEST == 40,
               "preserve existing S3-to-UNO movement request interface");
 static_assert(WEJ_SERVO_COUNT == 2U && WEJ_PARTITION_SENSOR_COUNT == 4U,
@@ -28,7 +26,6 @@ constexpr int kMappedPins[] = {
     WEJ_GPIO_PARTITION_2_TRIG, WEJ_GPIO_PARTITION_2_ECHO,
     WEJ_GPIO_PARTITION_3_TRIG, WEJ_GPIO_PARTITION_3_ECHO,
     WEJ_GPIO_PARTITION_4_TRIG, WEJ_GPIO_PARTITION_4_ECHO,
-    WEJ_GPIO_CAMERA_UART_RX, WEJ_GPIO_CAMERA_UART_TX,
     WEJ_GPIO_ROVER_MOVE_REQUEST};
 
 static bool is_reserved_or_invalid_s3_gpio(int pin) {
@@ -48,5 +45,5 @@ int main() {
     for (unsigned j = i + 1; j < sizeof(kMappedPins) / sizeof(kMappedPins[0]); ++j)
       assert(kMappedPins[i] != kMappedPins[j]);
   }
-  std::puts("ALL CONFIRMED S3 GPIO MAP TESTS PASSED (16 unique signals; GPIO40 JTAG caveat retained)");
+  std::puts("ALL CONFIRMED S3 GPIO MAP TESTS PASSED (14 unique GPIO signals; Wi-Fi camera link uses no GPIO)");
 }

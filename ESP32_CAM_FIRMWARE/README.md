@@ -6,8 +6,8 @@ This is an independent ESP-IDF application for a separate ESP32-CAM board. It ca
 
 - Board labels seen in photos: `ESP32-CAM`, `V1.0.1`, `ESP-32S`; camera-flex marking `RHYX M21-45`.
 - Exact board schematic, sensor silicon identity, and DVP wiring remain **unverified**. `GC2145` is only a driver candidate. The standard AI-Thinker-compatible DVP map is centralized in `main/config/camera_board_config.h` and clearly marked unverified/easy to replace.
-- ESP32-CAM UART TX/RX have **no assigned GPIOs** (`-1`); the confirmed S3 endpoint is RX GPIO17 / TX GPIO18. CAM pins remain unset until the actual board routing and camera-bus conflicts are verified.
-- No successful build, flash, camera capture, or physical transfer is claimed. Confirm the actual pinout/sensor, UART wiring, and power/ground before enabling the link.
+- The inter-board camera transport is direct 2.4 GHz Wi-Fi/TCP: ESP32-CAM joins the S3 SoftAP; local UART0 remains for programming and monitor logs only.
+- No successful ESP-IDF build, flash, camera capture, Wi-Fi connection, or physical image transfer is claimed. Camera sensor and board pin-profile uncertainty remain.
 
 ## Toolchain / build
 
@@ -24,9 +24,9 @@ idf.py -p <CAMERA_PORT> flash monitor
 
 Camera init reports GPIO/config, driver, sensor-handle and PSRAM status. It requests QVGA RGB565, one frame buffer, and uses PSRAM when available; the capture path checks dimensions, pixel format, length, and releases every frame buffer. Actual support depends on the unidentified sensor/driver combination. There is no silent conversion or model preprocessing on this board.
 
-## UART wiring (CAM endpoint not yet assigned)
+## Direct Wi-Fi/TCP camera link
 
-The S3 mapping is confirmed as RX GPIO17 and TX GPIO18. After verifying the actual ESP32-CAM board's available pins and DVP/SD conflicts, configure only its verified TX/RX in `main/config/camera_board_config.h`. Cross the signals: **CAM TX -> S3 RX GPIO17**, **CAM RX <- S3 TX GPIO18**. Share ground and use compatible 3.3 V UART logic; do not connect 5 V UART signals. Do not infer CAM GPIO numbers from a candidate profile. Both endpoints use 921600 baud, 8-N-1, no hardware flow control; no wire-level link test has been run.
+The S3 is the WPA2-protected SoftAP at `192.168.4.1`; the ESP32-CAM joins as a station and connects to TCP port `3333`. Both firmware projects include the same `CAMERA_LINK_PROTOCOL/wifi_config.h`; keep its SSID, passphrase, channel, AP address, and port identical in both builds. The current settings are development defaults—replace the password before deployment. This link needs no router. UART0 remains separate for local programming and monitor output; it is not used for image transfer.
 
 ## Wire protocol and receiver compatibility
 
@@ -43,10 +43,10 @@ Transaction sequence:
 
 ## Tests
 
-Host tests use the shared transport-agnostic protocol and do not prove ESP-IDF compilation, UART timing/electrical correctness, sensor compatibility, or real camera operation. From the repository root:
+Host tests cover the shared transport-agnostic frame protocol but do not prove ESP-IDF compilation, Wi-Fi association/TCP reliability, sensor compatibility, or real camera operation. From the repository root:
 
 ```sh
 ESP32_FIRMWARE/tests/run_camera_host_tests.sh
 ```
 
-The simulated test covers metadata, chunk round trips, ACKs, full-frame CRC, finalize ACK, commit, and corrupt-CRC rejection. It does not emulate concurrent UART scheduling, packet loss/retry timing, FreeRTOS, camera drivers, or hardware. Run existing S3 regression tests as well and add hardware loopback/camera tests after wiring and sensor identification.
+The simulated test covers metadata, chunk round trips, ACKs, full-frame CRC, finalize ACK, commit, and corrupt-CRC rejection. It does not emulate TCP disconnect/reconnect timing, packet loss/retry behavior, FreeRTOS, camera drivers, or hardware. Run both firmware host suites, then validate the Wi-Fi link and actual camera capture on paired boards after sensor identification.

@@ -26,13 +26,8 @@
 #define WEJ_CAM_PIN_HREF       23
 #define WEJ_CAM_PIN_PCLK       22
 
-// CAM-side GPIO1/GPIO3 are the recorded physical connection. UART0 is
-// reserved for the link at runtime; disconnect the programming adapter during
-// operation. ROM boot messages may still appear on TX.
-#define WEJ_CAM_UART_PORT_NUM  0
-#define WEJ_CAM_UART_TX_GPIO   1
-#define WEJ_CAM_UART_RX_GPIO   3
-#define WEJ_CAM_UART_BAUD      115200
+// Camera frames use the shared Wi-Fi/TCP link; no inter-board UART pins are
+// assigned or used. UART0 remains available for the local console.
 
 // RHYX M21-45 candidate output path: raw RGB565, no JPEG encoding assumed.
 #define WEJ_CAM_CAPTURE_WIDTH  320
@@ -45,5 +40,5 @@
 #define WEJ_CAM_REQUEST_POLL_MS 1000U
 #define WEJ_CAM_PACKET_TIMEOUT_MS 1500U
 #define WEJ_CAM_CHUNK_ACK_TIMEOUT_MS 1200U
-#define WEJ_CAM_FRAME_TIMEOUT_MS 60000U
+#define WEJ_CAM_FRAME_TIMEOUT_MS 20000U
 #define WEJ_CAM_RETRY_LIMIT 3U

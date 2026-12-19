@@ -5,6 +5,7 @@ idf_component_register(
     "image_capture.cpp"
     "image_transfer.cpp"
     "communication_protocol.cpp"
+    "wifi_transport.cpp"
     "camera_protocol.cpp"
   INCLUDE_DIRS
     "."
@@ -15,5 +16,10 @@ idf_component_register(
     driver
     esp_timer
     esp_hw_support
+    esp_wifi
+    esp_event
+    esp_netif
+    lwip
+    nvs_flash
 )
 target_compile_features(${COMPONENT_LIB} PUBLIC cxx_std_17)

@@ -2,14 +2,15 @@
 #include <cstdio>
 #include "../config/board_config.h"
 #include "../config/sensor_config.h"
+#include "../../CAMERA_LINK_PROTOCOL/wifi_config.h"
 #include "../main/diagnostic_mode.h"
 
 static_assert(WEJ_AI_DIAGNOSTIC_MODE == 0 && WEJ_SAFE_PERIPHERAL_INIT_MODE == 1,
               "safe peripheral initialization replaces AI-only startup by default");
 static_assert(WEJ_DEBUG_NO_ACTUATION == 1 && WEJ_ENABLE_ACTUATION == 0,
               "peripheral initialization must retain disabled actuation gates");
-static_assert(WEJ_CAM_UART0_CONSOLE_CONFLICT == 1,
-              "camera UART must remain blocked while CAM GPIO1/GPIO3 serve UART0");
+static_assert(WEJ_WIFI_TCP_PORT == 3333 && WEJ_WIFI_CHANNEL > 0,
+              "both boards must share the same direct SoftAP/TCP settings");
 static_assert(WEJ_ULTRASONIC_MEASUREMENTS_ENABLED == 0,
               "HC-SR04 trigger pulses/readings stay locked pending electrical verification");
 
